@@ -130,10 +130,10 @@ import {
  * preventActivation reimplements dnd-kit's default (a press on an interactive
  * element such as the rename TextField or a header button never starts a
  * drag, so dragging in the TextField selects text) and adds one rule: a press
- * that starts on a card never drags the column. Cards turn down presses that
- * aren't the second half of a double press (see CardItem.jsx), and a press a
- * card turns down would otherwise fall through to this column's sensor, so a
- * press-and-move on a card would drag the whole list instead.
+ * that starts on a card never drags the column. A card has its own sensor and
+ * takes the press itself (see CardItem.jsx), but a press it turns down, such as
+ * one on its options button, would otherwise fall through to this column's
+ * sensor and drag the whole list instead.
  *
  * KeyboardSensor has to be listed again because a draggable's own `sensors`
  * replace the provider's defaults rather than adding to them.

@@ -18,7 +18,7 @@
  * ───────────────────────────────────────────────────────────────────────────
  * React
  */
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 /*
  * MUI primitives used to build the card item:
@@ -58,56 +58,33 @@ import { isInteractiveElement } from '@dnd-kit/dom/utilities';
 import { useSortable } from '@dnd-kit/react/sortable';
 
 /*
- * Double-Press Drag
- * ───────────────────────────────────────────────────────────────────────────
- * A card is dragged by clicking (or tapping) it once, then pressing again
- * within DOUBLE_PRESS_MS and moving. The same gesture applies to mouse, pen
- * and touch. A single click on its own opens
- * the edit dialog, but only after DOUBLE_PRESS_MS has passed without a second
- * press. That delay is the price of this gesture: opening the dialog on the
- * first click straight away would put the dialog's backdrop under the second
- * press, so the card could never be dragged.
+ * CARD_DRAG_SENSORS — a card drags as soon as it's pressed and moved, the same
+ * as a list column (see ListColumn.jsx's LIST_DRAG_SENSORS).
  *
- * armedPress — the card that was just clicked, as `{ dndId, time }`. Kept at
- *              module scope rather than in component state because the drag
- *              sensor below (also module scope) has to read it during
- *              dnd-kit's native pointerdown listener. That listener runs before
- *              React's delegated onPointerDown, so the arm is still intact when
- *              the sensor checks it. Only one card can be armed at a time.
- */
-const DOUBLE_PRESS_MS = 200;
-let armedPress = null;
-
-function isArmed(dndId) {
-	return armedPress?.dndId === dndId && performance.now() - armedPress.time <= DOUBLE_PRESS_MS;
-}
-
-/*
- * CARD_DRAG_SENSORS — a draggable's own `sensors` replace the provider's
- * defaults rather than adding to them, so KeyboardSensor is listed again.
- *
- *   - Activation is refused unless this card is armed (see above), and an
- *     armed press still has to move 5px, so a double click or double tap that
- *     stays still is just a click.
- *   - No hold delay for touch, unlike dnd-kit's default. The second tap of
- *     tap-then-drag moves straight away, and a hold delay would cancel the drag
- *     as soon as it moved. The armed card's `touch-action: none` (set in the
- *     component) is what keeps the browser from taking that move as a scroll.
+ *   - Mouse and pen: the drag starts once the pointer has moved 5px. There's no
+ *     hold rule, so a slow click that stays still is still a click and opens
+ *     the card.
+ *   - Touch: hold for 250ms (5px tolerance) before moving, dnd-kit's default,
+ *     so a swipe across the board still scrolls instead of grabbing a card.
  *   - Presses on interactive children (the options IconButton) never start a
  *     drag. That's dnd-kit's default preventActivation, reimplemented here
  *     because passing our own replaces it.
  *
- * Defined at module scope so useSortable gets the same array on every render.
+ * A draggable's own `sensors` replace the provider's defaults rather than
+ * adding to them, so KeyboardSensor is listed again. Defined at module scope so
+ * useSortable gets the same array on every render.
  */
 const CARD_DRAG_SENSORS = [
 	PointerSensor.configure({
-		activationConstraints: [new PointerActivationConstraints.Distance({ value: 5 })],
+		activationConstraints(event) {
+			if (event.pointerType === 'touch') {
+				return [new PointerActivationConstraints.Delay({ value: 250, tolerance: 5 })];
+			}
+			return [new PointerActivationConstraints.Distance({ value: 5 })];
+		},
 		preventActivation(event, source) {
 			const { target } = event;
-			if (target !== source.element && target instanceof Element && isInteractiveElement(target)) {
-				return true;
-			}
-			return !isArmed(source.id);
+			return target !== source.element && target instanceof Element && isInteractiveElement(target);
 		},
 	}),
 	KeyboardSensor,
@@ -272,53 +249,19 @@ export default function CardItem({ card, index, onDeleteCard, onEditCard }) {
 	 *                  of a drag. useSortable here only exposes `{ ref,
 	 *                  isDragSource }` — there's no "a drag just ended" flag —
 	 *                  so this is a manual pointer-travel check instead.
-	 * openTimer      — pending delayed open from a first click; see the
-	 *                  Double-Press Drag comment at the top of this file.
-	 * isSecondPress  — true while the current press is the second half of a
-	 *                  double press, so its click opens the dialog at once.
-	 * touchArmed     — mirrors this card being armed, as render state, so the
-	 *                  card can switch to `touch-action: none` for the second
-	 *                  tap. Browsers decide whether a touch scrolls from the
-	 *                  touch-action in effect the moment the finger lands, before
-	 *                  any JS runs, so it has to be applied after the first tap
-	 *                  and not during the second. Clearing it on the second
-	 *                  pointerdown is safe for the same reason: that touch's
-	 *                  behaviour is already fixed.
 	 */
-	const dndId = `card-${card.id}`;
 	const pointerDownPos = useRef(null);
-	const openTimer = useRef(null);
-	const isSecondPress = useRef(false);
-	const [touchArmed, setTouchArmed] = useState(false);
 
-	/* Cancel a pending open if the card unmounts (e.g. deleted, list removed). */
-	useEffect(() => () => clearTimeout(openTimer.current), []);
-
-	/**
-	 * Record where the press started, and if it's the second press of a
-	 * double press, cancel the first click's pending open: from here the
-	 * press either moves (and dnd-kit takes it as a drag) or releases as a
-	 * double click.
-	 */
+	/** Record where the press started, for handleContentClick's travel check. */
 	function handleContentPointerDown(e) {
 		pointerDownPos.current = { x: e.clientX, y: e.clientY };
-		isSecondPress.current = isArmed(dndId);
-		if (isSecondPress.current) {
-			clearTimeout(openTimer.current);
-			armedPress = null;
-			setTouchArmed(false);
-		}
 	}
 
 	/**
-	 * Handle a genuine click on the card body. Bails out if the click landed
-	 * on the options button (its own handler covers Edit via the menu) or if
-	 * the pointer travelled more than a few pixels since pointerdown, which
-	 * means this was a drag rather than a click.
-	 *
-	 * The first click arms the card and opens the dialog after DOUBLE_PRESS_MS
-	 * unless a second press arrives first. A second press that didn't move
-	 * (a plain double click) opens it straight away.
+	 * Open the edit dialog on a genuine click on the card body. Bails out if the
+	 * click landed on the options button (its own handler covers Edit via the
+	 * menu) or if the pointer travelled more than a few pixels since pointerdown,
+	 * which means this was a drag rather than a click.
 	 */
 	function handleContentClick(e) {
 		if (e.target.closest('button')) return;
@@ -327,20 +270,7 @@ export default function CardItem({ card, index, onDeleteCard, onEditCard }) {
 		const travelled = start ? Math.hypot(e.clientX - start.x, e.clientY - start.y) : 0;
 		if (travelled > 5) return;
 
-		if (isSecondPress.current) {
-			isSecondPress.current = false;
-			if (onEditCard) onEditCard(card);
-			return;
-		}
-
-		armedPress = { dndId, time: performance.now() };
-		setTouchArmed(true);
-		clearTimeout(openTimer.current);
-		openTimer.current = setTimeout(() => {
-			if (armedPress?.dndId === dndId) armedPress = null;
-			setTouchArmed(false);
-			if (onEditCard) onEditCard(card);
-		}, DOUBLE_PRESS_MS);
+		if (onEditCard) onEditCard(card);
 	}
 
 	/*
@@ -386,12 +316,6 @@ export default function CardItem({ card, index, onDeleteCard, onEditCard }) {
 			sx={{
 				pb: 1,
 				listStyle: 'none',
-				/*
-				 * `manipulation` keeps swipe-to-scroll but turns off double-tap
-				 * zoom, which would otherwise swallow tap-then-drag. `none` only
-				 * while armed — see touchArmed above.
-				 */
-				touchAction: touchArmed ? 'none' : 'manipulation',
 			}}
 		>
 			<Box
@@ -416,7 +340,7 @@ export default function CardItem({ card, index, onDeleteCard, onEditCard }) {
 						visibility: isDragSource ? 'hidden' : 'visible',
 						width: '100%',
 						cursor: 'pointer',
-						/* An unarmed press-and-move does nothing, so don't let it select the title. */
+						/* A press-and-move drags the card, so don't let it select the title. */
 						userSelect: 'none',
 					}}
 				>
