@@ -20,10 +20,7 @@ export default defineConfig({
 	testDir: './e2e',
 	/* Fails the run if a stray `test.only` reaches CI. */
 	forbidOnly: Boolean(process.env.CI),
-	/*
-	 * One retry on CI only: a card drag starts with a double press inside a
-	 * 200ms window (see CardItem.jsx), which a stalled runner can miss.
-	 */
+	/* One retry on CI only, for a stalled runner missing a drag's hover frame. */
 	retries: process.env.CI ? 1 : 0,
 	reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
 	use: {

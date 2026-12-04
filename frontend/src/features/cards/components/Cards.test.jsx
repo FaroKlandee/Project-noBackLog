@@ -4,15 +4,10 @@
  * Handlers are `vi.fn()`s. The cards render inside a real `DragDropProvider`,
  * because each CardItem's `useSortable` needs one; dragging itself is covered
  * by the BoardDetailPage tests.
- *
- * A card body click opens the editor only after `DOUBLE_PRESS_MS` (200 ms),
- * since a second press within that window starts a drag instead (see
- * CardItem.jsx). Tests wait for that with `waitFor` on real timers: faking
- * timers would also freeze dnd-kit's and MUI's own.
  */
 
 import { DragDropProvider } from '@dnd-kit/react';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithTheme } from '../../../test/render';
 import Cards from './Cards';
@@ -91,58 +86,32 @@ describe('CardItem', () => {
 			const { user, onEditCard } = renderCards();
 
 			await user.click(screen.getAllByRole('button', { name: 'Card options' })[0]);
-			await new Promise((resolve) => setTimeout(resolve, 300));
 
 			expect(onEditCard).not.toHaveBeenCalled();
 		});
 	});
 
 	describe('clicking the card', () => {
-		it('opens the card once the double-press window has passed', async () => {
+		it('opens the card on a click', async () => {
 			const { user, onEditCard } = renderCards();
 
 			await user.click(screen.getByText('Fix login'));
-			expect(onEditCard).not.toHaveBeenCalled();
 
-			await waitFor(() => expect(onEditCard).toHaveBeenCalledExactlyOnceWith(cards[0]));
-		});
-
-		/* The second press cancels the first click's pending open, so it opens once. */
-		it('opens the card straight away, once, on a double click', async () => {
-			const { user, onEditCard } = renderCards();
-
-			await user.dblClick(screen.getByText('Fix login'));
 			expect(onEditCard).toHaveBeenCalledExactlyOnceWith(cards[0]);
-
-			await new Promise((resolve) => setTimeout(resolve, 300));
-			expect(onEditCard).toHaveBeenCalledOnce();
 		});
 
-		/* A press that travels is the tail of a drag, not a click. */
-		it('doesn’t open the card when the pointer moved between press and release', async () => {
-			const { user, onEditCard } = renderCards();
+		/*
+		 * A press that travels is the tail of a drag, not a click. Fired without a
+		 * pointermove in between, so dnd-kit doesn't start a real drag, which jsdom
+		 * can't lay out; real drags are covered by the Playwright tests.
+		 */
+		it('doesn’t open the card when the pointer moved between press and release', () => {
+			const { onEditCard } = renderCards();
 			const title = screen.getByText('Fix login');
 
-			await user.pointer([
-				{ keys: '[MouseLeft>]', target: title, coords: { clientX: 0, clientY: 0 } },
-				{ target: title, coords: { clientX: 40, clientY: 0 } },
-				{ keys: '[/MouseLeft]', target: title, coords: { clientX: 40, clientY: 0 } },
-			]);
-			await new Promise((resolve) => setTimeout(resolve, 300));
-
-			expect(onEditCard).not.toHaveBeenCalled();
-		});
-
-		it('doesn’t open a card that unmounts before the window passes', async () => {
-			const { user, onEditCard, rerender } = renderCards();
-
-			await user.click(screen.getByText('Fix login'));
-			rerender(
-				<DragDropProvider>
-					<Cards cards={[]} onDeleteCard={vi.fn()} onEditCard={onEditCard} />
-				</DragDropProvider>
-			);
-			await new Promise((resolve) => setTimeout(resolve, 300));
+			fireEvent.pointerDown(title, { clientX: 0, clientY: 0 });
+			fireEvent.pointerUp(title, { clientX: 40, clientY: 0 });
+			fireEvent.click(title, { clientX: 40, clientY: 0 });
 
 			expect(onEditCard).not.toHaveBeenCalled();
 		});

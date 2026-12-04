@@ -153,21 +153,6 @@ test.describe('pointer drags', () => {
 		await expect(page).toHaveURL(/[?&]card=11\b/);
 		expect(writes).toEqual([]);
 	});
-
-	test('a press and move on a card without a first click does nothing', async ({ page }) => {
-		const writes = await openBoard(page);
-
-		const title = await cardItem(page, 'Card A').locator('.MuiListItemText-primary').boundingBox();
-		const target = await column(page, 'Done').boundingBox();
-		await page.mouse.move(title.x + 5, title.y + 5);
-		await page.mouse.down();
-		await page.mouse.move(target.x + target.width / 2, target.y + 200, { steps: 10 });
-		await page.mouse.up();
-
-		expect(await listOrder(page)).toEqual(INITIAL_LISTS);
-		expect(await cardOrder(page, 'To Do')).toEqual(INITIAL_TO_DO);
-		expect(writes).toEqual([]);
-	});
 });
 
 test.describe('keyboard drags', () => {

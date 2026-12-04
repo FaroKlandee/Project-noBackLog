@@ -139,9 +139,8 @@ export async function liftListOver(page, listName, target) {
 }
 
 /**
- * Double-press a card and move it onto `target`, leaving the mouse button
- * held. A card drags only when pressed again within 200ms of a click (see
- * CardItem.jsx), so the first click must not be followed by any waiting.
+ * Press a card and move it onto `target`, leaving the mouse button held. A
+ * card drags as soon as the pointer moves 5px.
  *
  * @param {'top'|'bottom'|'centre'} [edge] - Where on the target to hover. A
  *   sortable target's edge decides which side of it the card lands on.
@@ -153,8 +152,6 @@ export async function liftCardOver(page, title, target, edge = 'centre') {
 	const offset = { top: 0.2, centre: 0.5, bottom: 0.8 }[edge];
 
 	await page.mouse.move(start.x, start.y);
-	await page.mouse.down();
-	await page.mouse.up();
 	await page.mouse.down();
 	await moveInSteps(page, { x: box.x + box.width / 2, y: box.y + box.height * offset });
 }
