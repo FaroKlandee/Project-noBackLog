@@ -374,7 +374,7 @@ pnpm test:coverage   # coverage report (text + coverage/index.html); fails below
 - **HTTP client:** `api.test.js` covers the error envelope's `message`, the status-line fallback for empty, non-JSON and blank-message bodies, and the 5000 ms timeout. For the timeout, MSW holds the response with `delay('infinite')` while only `setTimeout`/`clearTimeout` are faked.
 - **Mutation-checked:** while writing the suite, deliberate bugs were injected into each module under test to confirm a test fails for each one. One known exception: `ListColumn`'s Escape resets the title draft in case the field's unmount also fires a `blur`, which jsdom never does.
 - **Coverage thresholds:** `vite.config.js` fails `pnpm test:coverage` when project-wide coverage drops below 94% statements, 88% branches, 95% functions or 95% lines, about a point under the figures measured on 2026-10-27 (95.7 / 89.2 / 96.0 / 96.3%). Raise them as coverage grows.
-- **Not covered:** `main.jsx` and `routes.jsx` (app bootstrap). Real pointer and keyboard drags are covered by the browser tests below.
+- **Not covered:** `main.jsx` (app bootstrap). `routes.test.jsx` mounts the real route table in a memory router to check the `/` redirect and the not-found page. Real pointer and keyboard drags are covered by the browser tests below.
 
 ### Browser (Playwright)
 Real drags in Chromium, in `frontend/e2e/`. Playwright starts its own Vite dev server on port 5199, and the API is stubbed per test (`e2e/support/board.js`), so no backend or database is needed:
@@ -588,6 +588,11 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 - [x] Run `pnpm test` in CI alongside `dotnet test`
 - [x] Project-wide Biome cleanup (`pnpm lint` reports pre-existing errors in files outside the test suite), then add `pnpm lint` to CI
 - [x] Add coverage thresholds once components are tested (enforced in CI via `pnpm test:coverage`)
+
+### Follow-ups from press-and-drag cards
+- [ ] Test card press-and-drag on a phone (needs the dev server reachable on the LAN, or a deployment)
+- [ ] Fix the flaky `TimeLogSection` "disables every action while one request is in flight" test
+- [x] Redirect `/` to `/boards` and add a not-found page (the site root showed React Router's 404 error page). Any unmatched URL now shows `NotFoundPage` with a link back to the boards
 
 ### Next release
 - [ ] Optional Postgres Testcontainers run to verify `Position` ordering under the real collation
