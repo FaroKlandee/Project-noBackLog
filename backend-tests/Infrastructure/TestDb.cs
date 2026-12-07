@@ -90,6 +90,22 @@ public sealed class TestDb : IDisposable
         return user;
     }
 
+    /* Gives a user the Admin role (seeded by the model, so it already exists). */
+    public void MakeAdmin(string userId)
+    {
+        using var context = NewContext();
+        context.UserRoles.Add(new IdentityUserRole<string> { UserId = userId, RoleId = Roles.AdminRoleId });
+        context.SaveChanges();
+    }
+
+    /* A new user who holds the Admin role. */
+    public IdentityUser AddAdmin(string email)
+    {
+        var user = AddUser(email);
+        MakeAdmin(user.Id);
+        return user;
+    }
+
     public Board AddBoard(string name = "Board", string? ownerId = null)
     {
         using var context = NewContext();

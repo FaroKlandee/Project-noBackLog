@@ -11,6 +11,5 @@ public interface ITimeLogService
     Task<bool> DeleteTimeLogAsync(int id);
     Task<TimeLog> StartTimeLogAsync(int cardId);
     Task<TimeLog?> FinishTimeLogAsync(int id);
-    TimeTrackingOptions GetSettings();
     Task<IEnumerable<RunningTimerSummary>> GetRunningTimersAsync();
 }

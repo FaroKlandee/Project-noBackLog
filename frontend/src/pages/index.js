@@ -12,6 +12,8 @@
  *   BoardDetailPage – Single-board detail view (lists + cards), rendered at
  *                     /boards/:boardId. Uses useLists and useBoardDetails.
  *   NotFoundPage    – Shown for any URL no other route matches.
+ *   LoginPage / RegisterPage – Sign-in and create-account pages.
+ *   SettingsPage    – Admin-only settings, rendered at /settings.
  */
 
 export { default as BoardsPage } from './BoardsPage';
@@ -19,3 +21,4 @@ export { default as BoardDetailPage } from './BoardDetailPage';
 export { default as NotFoundPage } from './NotFoundPage';
 export { default as LoginPage } from './LoginPage';
 export { default as RegisterPage } from './RegisterPage';
+export { default as SettingsPage } from './SettingsPage';

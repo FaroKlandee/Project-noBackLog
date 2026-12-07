@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using NoBacklog.Api.Authorization;
 using NoBacklog.Api.Data;
 using NoBacklog.Api.Json;
 using NoBacklog.Api.Models;
@@ -58,6 +59,7 @@ builder.Services.AddIdentityCore<IdentityUser>(options =>
         options.Lockout.MaxFailedAccessAttempts = 5;
         options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
     })
+    .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<AppDbContext>()
     .AddSignInManager();
 
@@ -86,17 +88,32 @@ builder.Services.ConfigureApplicationCookie(options =>
         WriteAuthFailure(context, StatusCodes.Status403Forbidden, "You don't have access to this.");
 });
 
-// Every endpoint needs a signed-in user unless it says [AllowAnonymous].
+/*
+ * Every endpoint needs a signed-in user unless it says [AllowAnonymous].
+ * The "Admin" policy (AdminController) also needs the Admin role, read from
+ * the database on each request (AdminRequirementHandler); a signed-out
+ * request still gets the 401, a signed-in non-admin the 403.
+ */
 builder.Services.AddAuthorization(options =>
 {
     options.FallbackPolicy = new AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
         .Build();
-});
 
-// Time tracking settings (defaults in TimeTrackingOptions; override via "TimeTracking" config section)
+    options.AddPolicy(AdminRequirement.PolicyName, policy => policy
+        .RequireAuthenticatedUser()
+        .AddRequirements(new AdminRequirement()));
+});
+builder.Services.AddScoped<IAuthorizationHandler, AdminRequirementHandler>();
+
+/*
+ * Time tracking limits: an admin's saved values (TimeTrackingSettingsService),
+ * falling back to these config defaults (TimeTrackingOptions; override via the
+ * "TimeTracking" config section) until an admin saves.
+ */
 builder.Services.Configure<TimeTrackingOptions>(
     builder.Configuration.GetSection(TimeTrackingOptions.SectionName));
+builder.Services.AddScoped<ITimeTrackingSettingsService, TimeTrackingSettingsService>();
 
 // Dependency Injection - Services
 builder.Services.AddScoped<IBoardService, BoardService>();

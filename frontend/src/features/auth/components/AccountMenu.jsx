@@ -1,11 +1,12 @@
 /**
  * @fileoverview The signed-in user's menu: an avatar button that opens a menu
- * showing their email and a "Sign out" item. Placed at the right of each
- * page's header.
+ * showing their email, a "Settings" link for admins, and a "Sign out" item.
+ * Placed at the right of each page's header.
  */
 
 import { Avatar, Box, Divider, IconButton, Menu, MenuItem, Typography } from '@mui/material';
 import { useState } from 'react';
+import { Link as RouterLink } from 'react-router';
 import { useAuth } from '../useAuth';
 
 export default function AccountMenu() {
@@ -47,6 +48,11 @@ export default function AccountMenu() {
 					<Typography variant="body2">{user.email}</Typography>
 				</Box>
 				<Divider />
+				{user.isAdmin && (
+					<MenuItem component={RouterLink} to="/settings" onClick={close}>
+						Settings
+					</MenuItem>
+				)}
 				<MenuItem
 					onClick={() => {
 						close();

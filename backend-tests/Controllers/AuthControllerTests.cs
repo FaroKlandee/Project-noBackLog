@@ -166,6 +166,51 @@ public class AuthControllerTests : IDisposable
         Assert.Null(check.Boards.Single().OwnerId);
     }
 
+    /* ---- The first admin ---- */
+
+    [Fact]
+    public async Task Register_FirstAccount_BecomesAdmin()
+    {
+        var data = await ApiAssert.Success(await Register(_client, "ada@example.com"), HttpStatusCode.Created);
+
+        Assert.True(data.GetProperty("isAdmin").GetBoolean());
+        var me = await ApiAssert.Success(await _client.GetAsync("/api/auth/me"));
+        Assert.True(me.GetProperty("isAdmin").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Register_LaterAccount_IsNotAdmin()
+    {
+        await Register(_client, "ada@example.com");
+        using var other = _api.CreateClient();
+
+        var data = await ApiAssert.Success(await Register(other, "bob@example.com"), HttpStatusCode.Created);
+
+        Assert.False(data.GetProperty("isAdmin").GetBoolean());
+        await ApiAssert.Failure(await other.GetAsync("/api/admin/users"), HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Register_WhenAccountsExistButNoAdmin_BecomesAdmin()
+    {
+        _api.Db.AddUser("before-roles@example.com");
+
+        var data = await ApiAssert.Success(await Register(_client, "ada@example.com"), HttpStatusCode.Created);
+
+        Assert.True(data.GetProperty("isAdmin").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Login_ReportsAdminFlag()
+    {
+        await Register(_client, "ada@example.com");
+        using var browser = _api.CreateClient();
+
+        var data = await ApiAssert.Success(await Login(browser, "ada@example.com"));
+
+        Assert.True(data.GetProperty("isAdmin").GetBoolean());
+    }
+
     /* ---- Login and logout ---- */
 
     [Fact]

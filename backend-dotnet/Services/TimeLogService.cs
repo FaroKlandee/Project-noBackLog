@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using NoBacklog.Api.Data;
 using NoBacklog.Api.Models;
 using NoBacklog.Api.Services.Interfaces;
@@ -9,15 +8,13 @@ namespace NoBacklog.Api.Services;
 public class TimeLogService : ITimeLogService
 {
     private readonly AppDbContext _context;
-    private readonly TimeTrackingOptions _options;
+    private readonly ITimeTrackingSettingsService _settings;
 
-    public TimeLogService(AppDbContext context, IOptions<TimeTrackingOptions> options)
+    public TimeLogService(AppDbContext context, ITimeTrackingSettingsService settings)
     {
         _context = context;
-        _options = options.Value;
+        _settings = settings;
     }
-
-    public TimeTrackingOptions GetSettings() => _options;
 
     /* Every running timer of the current user (AppDbContext's filter), with its card's title for display. */
     public async Task<IEnumerable<RunningTimerSummary>> GetRunningTimersAsync()
@@ -54,13 +51,15 @@ public class TimeLogService : ITimeLogService
         if (!cardExists)
             throw new KeyNotFoundException($"Card with ID {timeLog.CardId} not found.");
 
+        var limits = await _settings.GetAsync();
+
         if (!timeLog.EndTime.HasValue)
         {
             await EnsureNoRunningTimerAsync(timeLog.CardId);
-            await EnsureBelowRunningLimitAsync();
+            await EnsureBelowRunningLimitAsync(limits);
         }
 
-        await EnsureBelowEntryLimitAsync(timeLog.CardId);
+        await EnsureBelowEntryLimitAsync(timeLog.CardId, limits);
 
         if (timeLog.EndTime.HasValue && timeLog.EndTime <= timeLog.StartTime)
             throw new ArgumentException("End time must be after start time.");
@@ -142,9 +141,9 @@ public class TimeLogService : ITimeLogService
     /*
      * Start a timer on a card. The start time is stamped here, not supplied by
      * the client. A card may have at most one running (EndTime == null) entry,
-     * its total entry count — running included — is capped by
-     * TimeTrackingOptions.MaxEntriesPerCard, and the number of timers the user
-     * has running across all their cards is capped by TimeTrackingOptions.MaxRunningTimers.
+     * its total entry count — running included — is capped by MaxEntriesPerCard,
+     * and the number of timers the user has running across all their cards is
+     * capped by MaxRunningTimers (both from ITimeTrackingSettingsService).
      */
     public async Task<TimeLog> StartTimeLogAsync(int cardId)
     {
@@ -152,9 +151,10 @@ public class TimeLogService : ITimeLogService
         if (!cardExists)
             throw new KeyNotFoundException($"Card with ID {cardId} not found.");
 
+        var limits = await _settings.GetAsync();
         await EnsureNoRunningTimerAsync(cardId);
-        await EnsureBelowEntryLimitAsync(cardId);
-        await EnsureBelowRunningLimitAsync();
+        await EnsureBelowEntryLimitAsync(cardId, limits);
+        await EnsureBelowRunningLimitAsync(limits);
 
         var now = DateTime.UtcNow;
         var timeLog = new TimeLog
@@ -224,18 +224,18 @@ public class TimeLogService : ITimeLogService
             throw new InvalidOperationException("A timer is already running on this card.");
     }
 
-    private async Task EnsureBelowRunningLimitAsync()
+    private async Task EnsureBelowRunningLimitAsync(TimeTrackingLimits limits)
     {
-        var max = _options.MaxRunningTimers;
+        var max = limits.MaxRunningTimers;
         var running = await _context.TimeLogs.CountAsync(t => t.EndTime == null);
         if (running >= max)
             throw new InvalidOperationException(
                 $"Running timer limit reached ({max} at a time). Finish another timer first.");
     }
 
-    private async Task EnsureBelowEntryLimitAsync(int cardId)
+    private async Task EnsureBelowEntryLimitAsync(int cardId, TimeTrackingLimits limits)
     {
-        var max = _options.MaxEntriesPerCard;
+        var max = limits.MaxEntriesPerCard;
         var count = await _context.TimeLogs.CountAsync(t => t.CardId == cardId);
         if (count >= max)
             throw new InvalidOperationException(

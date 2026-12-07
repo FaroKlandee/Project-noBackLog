@@ -56,10 +56,11 @@ public class AuthController : ControllerBase
         }
 
         await ClaimOwnerlessBoardsAsync(user);
+        await GrantAdminIfNoneAsync(user);
         await _signIn.SignInAsync(user, isPersistent: true);
 
         return StatusCode(StatusCodes.Status201Created,
-            new { success = true, message = "Account created.", data = new { email = user.Email } });
+            new { success = true, message = "Account created.", data = await UserPayloadAsync(user) });
     }
 
     // POST /api/auth/login
@@ -80,7 +81,7 @@ public class AuthController : ControllerBase
         if (!result.Succeeded)
             return Unauthorized(new { success = false, message = "Email or password is incorrect." });
 
-        return Ok(new { success = true, message = "Signed in.", data = new { email = user.Email } });
+        return Ok(new { success = true, message = "Signed in.", data = await UserPayloadAsync(user) });
     }
 
     // POST /api/auth/logout
@@ -94,7 +95,8 @@ public class AuthController : ControllerBase
     }
 
     // GET /api/auth/me
-    // The signed-in user; a signed-out request gets the fallback policy's 401.
+    // The signed-in user ({ email, isAdmin }); a signed-out request gets the fallback policy's 401.
+    // isAdmin is read fresh each time, so the frontend sees a grant or revoke on its next check.
     [HttpGet("me")]
     public async Task<IActionResult> Me()
     {
@@ -102,7 +104,27 @@ public class AuthController : ControllerBase
         if (user is null)
             return Unauthorized(new { success = false, message = "Sign in to continue." });
 
-        return Ok(new { success = true, data = new { email = user.Email } });
+        return Ok(new { success = true, data = await UserPayloadAsync(user) });
+    }
+
+    private async Task<object> UserPayloadAsync(IdentityUser user) => new
+    {
+        email = user.Email,
+        isAdmin = await _users.IsInRoleAsync(user, Roles.Admin),
+    };
+
+    /*
+     * The first account becomes the admin, so a new installation has someone
+     * who can reach the settings page. Checked as "no admin yet" rather than
+     * "first user", which also covers a database whose accounts predate roles
+     * if the AddRolesAndTimeTrackingSettings migration found no one to promote.
+     * Admins can't revoke the last admin (AdminController), so once there is
+     * one, later sign-ups stay regular users.
+     */
+    private async Task GrantAdminIfNoneAsync(IdentityUser user)
+    {
+        if ((await _users.GetUsersInRoleAsync(Roles.Admin)).Count == 0)
+            await _users.AddToRoleAsync(user, Roles.Admin);
     }
 
     /*

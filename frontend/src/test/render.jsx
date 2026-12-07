@@ -19,7 +19,7 @@ import userEvent from '@testing-library/user-event';
 import theme from '../app/theme';
 import { AuthContext } from '../features/auth/index.js';
 
-export const TEST_USER = { email: 'tester@example.com' };
+export const TEST_USER = { email: 'tester@example.com', isAdmin: false };
 
 const SIGNED_IN = {
 	status: 'signedIn',
@@ -27,6 +27,7 @@ const SIGNED_IN = {
 	signIn: async () => {},
 	register: async () => {},
 	signOut: async () => {},
+	refreshUser: async () => {},
 };
 
 /** Wraps a tree in the app theme; also passed to `rerender` via `wrapper`. */

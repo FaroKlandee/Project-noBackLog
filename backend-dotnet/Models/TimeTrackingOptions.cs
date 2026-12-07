@@ -1,12 +1,12 @@
 namespace NoBacklog.Api.Models;
 
 /*
- * Server-side time-tracking settings, bound from the "TimeTracking" config
+ * The starting time-tracking limits, bound from the "TimeTracking" config
  * section (appsettings / env vars). Defaults live here in code because both
  * appsettings files are gitignored.
  *
- * Both limits are placeholders until a project-manager-facing settings UI
- * exists (which needs auth/roles first).
+ * These apply only until an admin saves limits in the settings page; after
+ * that the saved values in the database win (TimeTrackingSettingsService).
  *
  *   MaxEntriesPerCard — stored entries per card; a running entry counts toward it.
  *   MaxRunningTimers  — timers one user has running at the same time, across all

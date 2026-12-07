@@ -120,6 +120,7 @@ nobacklog/
 ├── backend-dotnet/
 │   ├── Controllers/
 │   │   ├── AuthController.cs      # register, login, logout, me
+│   │   ├── AdminController.cs     # admin only: time-tracking limits, who is admin
 │   │   ├── BoardsController.cs
 │   │   ├── ListsController.cs
 │   │   ├── CardsController.cs
@@ -135,17 +136,22 @@ nobacklog/
 │   │   ├── ListReorderItem.cs
 │   │   ├── TimeLogStartRequest.cs
 │   │   ├── RunningTimerSummary.cs
-│   │   └── TimeTrackingOptions.cs # MaxEntriesPerCard / MaxRunningTimers
+│   │   ├── Roles.cs               # the Admin role's name and fixed ID
+│   │   ├── TimeTrackingSettings.cs # saved limits row + request bodies
+│   │   └── TimeTrackingOptions.cs # MaxEntriesPerCard / MaxRunningTimers config defaults
 │   ├── Json/
 │   │   ├── TrimmingStringConverter.cs
 │   │   └── UntrimmedStringConverter.cs  # opt-out for passwords
+│   ├── Authorization/
+│   │   └── AdminRequirement.cs    # "Admin" policy: role read from the database per request
 │   ├── Services/
-│   │   ├── Interfaces/           # IBoardService, IListService, ICardService, ITimeLogService
+│   │   ├── Interfaces/           # IBoardService, IListService, ICardService, ITimeLogService, ITimeTrackingSettingsService
 │   │   ├── CurrentUser.cs         # ICurrentUser: the signed-in user, for AppDbContext's filters
 │   │   ├── BoardService.cs
 │   │   ├── ListService.cs
 │   │   ├── CardService.cs
-│   │   └── TimeLogService.cs
+│   │   ├── TimeLogService.cs
+│   │   └── TimeTrackingSettingsService.cs # saved limits, else config defaults
 │   ├── Data/
 │   │   └── AppDbContext.cs        # Identity tables + per-user query filters
 │   ├── Migrations/                # EF Core schema migrations
@@ -159,16 +165,17 @@ nobacklog/
 │   │   ├── TestAuthHandler.cs     # signs a request in as the user in its X-Test-User header
 │   │   └── ApiAssert.cs           # response envelope assertions (incl. model-validation 400s)
 │   ├── Controllers/               # HTTP-level tests, one class per controller, plus OwnershipTests
-│   ├── Services/                  # BoardService, ListService, CardService, TimeLogService tests
+│   ├── Services/                  # BoardService, ListService, CardService, TimeLogService, TimeTrackingSettingsService tests
 │   └── NoBacklog.Api.Tests.csproj
 │
 └── frontend/
     └── src/
         ├── app/                    # main.jsx, routes.jsx, theme.js
         ├── test/                   # Vitest setup, MSW server, apiUrl + renderWithTheme helpers
-        ├── pages/                  # BoardsPage, BoardDetailPage, LoginPage, RegisterPage, NotFoundPage
+        ├── pages/                  # BoardsPage, BoardDetailPage, LoginPage, RegisterPage, SettingsPage, NotFoundPage
         ├── features/
         │   ├── auth/                # api, AuthProvider + useAuth, RequireAuth guard, AuthForm, AccountMenu
+        │   ├── admin/               # api, RequireAdmin guard, TimeTrackingSettingsForm, AdminUsers
         │   ├── boards/              # api, components, hooks
         │   ├── lists/               # api, components, hooks, constants
         │   ├── cards/               # api, components (incl. CardEditDialog), hooks, constants, rank.js
@@ -253,11 +260,19 @@ Production: TBD
 POST   /auth/register   - Create an account and sign it in (body: { email, password }; 409 if the email is taken)
 POST   /auth/login      - Sign in (body: { email, password }; 401 on a wrong password, and after 5 failures the account locks for 5 minutes)
 POST   /auth/logout     - Sign out
-GET    /auth/me         - The signed-in user ({ email }); 401 when signed out
+GET    /auth/me         - The signed-in user ({ email, isAdmin }); 401 when signed out
 ```
 Accounts are ASP.NET Identity users in Postgres; the session is an HttpOnly, SameSite=Lax cookie (`nobacklog.auth`, 14 days, sliding). Passwords need at least 8 characters and no particular character classes.
 
 Every other endpoint requires a signed-in user and answers `401` in the usual envelope otherwise. Each board belongs to the user who created it, and a user only sees and changes their own boards and the lists, cards and time logs under them; anything else answers `404`, as if it didn't exist (global query filters in `AppDbContext`). Boards created before accounts existed belong to the **first account registered**.
+
+### Admin Endpoints
+```
+PUT    /admin/settings/time-tracking - Save the time-tracking limits for everyone (body: { maxEntriesPerCard: 1–100, maxRunningTimers: 1–20 })
+GET    /admin/users                  - Every account by email ({ id, email, isAdmin }[])
+PUT    /admin/users/:id/admin        - Grant or revoke the Admin role (body: { isAdmin }; 409 for the last admin, 404 for an unknown user)
+```
+One app-wide role, **Admin**. The first account registered becomes the admin (more precisely, any account that registers while there is no admin), and admins grant or revoke it for others on the frontend's `/settings` page, reached from the account menu. There is always at least one admin. These routes answer `401` signed out and `403` for a signed-in user who isn't an admin. The role is read from the database on each request, not from the cookie, so a grant or revoke applies at once.
 
 The frontend sends the cookie cross-origin, so CORS allows credentials for listed origins only: `Cors:AllowedOrigins` in `appsettings*.json` (default `http://localhost:5173`). Add the LAN address there to test from a phone.
 
@@ -298,7 +313,7 @@ POST   /timelogs            - Create new time log
 POST   /timelogs/start      - Start a timer on a card (body: { cardId }; server stamps start time)
 POST   /timelogs/:id/finish - Finish a running timer (server stamps end time, computes duration in ms)
 GET    /timelogs/running    - Every running timer across the user's cards ({ id, cardId, cardTitle, startTime }[])
-GET    /timelogs/settings   - Time-tracking settings ({ maxEntriesPerCard, maxRunningTimers })
+GET    /timelogs/settings   - The time-tracking limits in effect ({ maxEntriesPerCard, maxRunningTimers }); any signed-in user
 GET    /timelogs/:id        - Get time log by ID
 PUT    /timelogs/:id        - Correct a time log's startTime/endTime (omitted = unchanged; end must follow start, no future times, a running entry's end can't be set)
 DELETE /timelogs/:id        - Delete time log
@@ -308,8 +323,7 @@ Time-tracking rules (each returns `409 Conflict` when violated):
 - A card stores at most `TimeTracking:MaxEntriesPerCard` entries, running included (**default 5**).
 - At most `TimeTracking:MaxRunningTimers` timers may run at once across **all of one user's** cards (**default 2**).
 
-Both limits are placeholder settings until a project-manager settings UI exists — override
-them in `appsettings*.json`:
+An admin changes both limits on the settings page (`PUT /admin/settings/time-tracking`), and the saved values apply to everyone at once, stored in the single-row `time_tracking_settings` table. Lowering a limit deletes nothing: entries and timers already over it stay, and only new ones are refused. Until an admin first saves, the limits come from config, which can be overridden in `appsettings*.json`:
 ```json
 "TimeTracking": { "MaxEntriesPerCard": 3, "MaxRunningTimers": 5 }
 ```
@@ -349,8 +363,9 @@ Requests rejected by model validation before a controller runs (`[Required]`, `[
 - `201` - Created (POST)
 - `400` - Validation Error (client error)
 - `401` - Not signed in (or a wrong password on login)
+- `403` - Signed in, but not an admin (admin routes)
 - `404` - Resource Not Found (including another user's resources)
-- `409` - Conflict (time-tracking limits)
+- `409` - Conflict (time-tracking limits, removing the last admin)
 - `500` - Server Error (unhandled)
 
 ---
@@ -372,7 +387,7 @@ dotnet test backend-tests
 - **Coverage focus:** reference-integrity errors (unknown parent IDs), not-found paths, partial-update semantics (card/list `PUT`), cascade deletes, ordering and tie-breaks, and boundary values for the time-tracking limits (one below / at `MaxEntriesPerCard` and `MaxRunningTimers`).
 - **Controller tests:** `Infrastructure/ApiFactory.cs` hosts the real app (`Program.cs`: routing, `[ApiController]` model validation, JSON options, controllers, services) in memory with `WebApplicationFactory<Program>`, swapping Postgres for the test's SQLite database and overriding the time-tracking limits through configuration. Seeding and read-back go through the same `TestDb` helpers. They cover the `{ success, message, data }` envelope, the controllers' own 400 checks, the exception mapping (`KeyNotFoundException` → 404, `ArgumentException` → 400, `InvalidOperationException` → 409), route constraints, enum-as-string JSON and inbound trimming.
 - **Two sources of 400:** a controller's own checks (e.g. `listId` missing, blank `PUT` title) and anything `[ApiController]` rejects before the action runs (blank or whitespace names, which trim to `""` and fail `[Required]`; `[MaxLength]`; malformed JSON; unknown enum values; a non-numeric `{id}`). Both return the `{ success, message }` envelope; the second also carries `errors` and is checked with `ApiAssert.ValidationFailure`.
-- **Signing in:** `ApiFactory.CreateOwnerClient()` acts as the user who owns everything `TestDb` seeds, through a test-only authentication scheme (`TestAuthHandler`). `AuthControllerTests` use plain clients instead and go through the real Identity cookie; `OwnershipTests` check that another user's boards, lists, cards and time logs are all 404 and untouched.
+- **Signing in:** `ApiFactory.CreateOwnerClient()` acts as the user who owns everything `TestDb` seeds, through a test-only authentication scheme (`TestAuthHandler`). `AuthControllerTests` use plain clients instead and go through the real Identity cookie; `OwnershipTests` check that another user's boards, lists, cards and time logs are all 404 and untouched. `AdminControllerTests` seed admins with `TestDb.AddAdmin`/`MakeAdmin` and check the 403s, the limit ranges, and that a grant or revoke applies on the very next request.
 - **Known gap vs. production:** SQLite orders strings with a binary collation, while Postgres uses the database collation, so `Card.Position` ordering isn't verified against Postgres itself.
 
 ### Frontend (Vitest)
@@ -575,7 +590,7 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 
 ### Follow-ups from time tracking
 - [x] Manual editing of a time entry's start/finish times
-- [ ] Project-manager settings UI for `MaxEntriesPerCard` / `MaxRunningTimers` (accounts exist now; still needs roles)
+- [x] Settings UI for `MaxEntriesPerCard` / `MaxRunningTimers`: an app-wide Admin role (first account; admins grant it to others) and an admin-only `/settings` page that saves the limits to the database (migration `AddRolesAndTimeTrackingSettings`, which also made the existing first account the admin)
 - [x] DB-level guard for one running timer per card (partial unique index on `card_id WHERE end_time IS NULL`); a start that loses the race to a concurrent one gets the usual 409
 - [x] Decide the fate of the unused `Card.TimeTracked` column (sync from logs or drop): dropped. It was meant as a cached per-card total of logged time, but nothing ever wrote it, and the UI sums the time-log entries instead (migration `DropCardTimeTracked`)
 - [x] Surface the server's error `message` in `api.js` instead of the generic `HTTP error: 409`

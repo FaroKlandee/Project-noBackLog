@@ -12,6 +12,7 @@
  *   /                   → redirect to /boards          ┐
  *   /boards             → BoardsPage      (listing)    ├ signed in only (RequireAuth)
  *   /boards/:boardId    → BoardDetailPage (one board)  ┘
+ *   /settings           → SettingsPage    (signed in, and admins only: RequireAdmin)
  *   anything else       → NotFoundPage
  *
  * Every route sits under one root route that renders AuthProvider, so the
@@ -30,8 +31,16 @@
  * NotFoundPage        – Page component for every unmatched URL.
  */
 import { Navigate, Outlet, createBrowserRouter } from 'react-router';
+import { RequireAdmin } from '../features/admin/index.js';
 import { AuthProvider, RequireAuth } from '../features/auth/index.js';
-import { BoardDetailPage, BoardsPage, LoginPage, NotFoundPage, RegisterPage } from '../pages/index';
+import {
+	BoardDetailPage,
+	BoardsPage,
+	LoginPage,
+	NotFoundPage,
+	RegisterPage,
+	SettingsPage,
+} from '../pages/index';
 
 /**
  * @constant {import('react-router').RouteObject[]} routes
@@ -85,6 +94,14 @@ const routes = [
 						 */
 						path: '/boards/:boardId',
 						element: <BoardDetailPage />,
+					},
+					{
+						/*
+						 * Admin-only. A signed-in user who isn't an admin is sent to
+						 * /boards; the API refuses their admin requests anyway.
+						 */
+						element: <RequireAdmin />,
+						children: [{ path: '/settings', element: <SettingsPage /> }],
 					},
 				],
 			},

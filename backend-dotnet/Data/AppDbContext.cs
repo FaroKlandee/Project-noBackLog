@@ -7,7 +7,8 @@ using NoBacklog.Api.Services;
 namespace NoBacklog.Api.Data;
 
 /*
- * Boards, lists, cards and time logs, plus ASP.NET Identity's user tables.
+ * Boards, lists, cards and time logs, the app-wide time-tracking settings,
+ * plus ASP.NET Identity's user and role tables.
  *
  * Ownership: every board belongs to one user (Board.OwnerId), and a context
  * built for a user only ever sees that user's boards and everything under
@@ -54,10 +55,40 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<List> Lists => Set<List>();
     public DbSet<Card> Cards => Set<Card>();
     public DbSet<TimeLog> TimeLogs => Set<TimeLog>();
+    public DbSet<TimeTrackingSettings> TimeTrackingSettings => Set<TimeTrackingSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        /*
+         * The Admin role (Models/Roles.cs), seeded with fixed values so the
+         * model doesn't change between migrations. Which account holds it is
+         * data: the first account to register (AuthController.Register), and
+         * whoever an admin grants it to.
+         */
+        modelBuilder.Entity<IdentityRole>().HasData(new IdentityRole
+        {
+            Id = Models.Roles.AdminRoleId,
+            Name = Models.Roles.Admin,
+            NormalizedName = Models.Roles.Admin.ToUpperInvariant(),
+            ConcurrencyStamp = Models.Roles.AdminRoleId,
+        });
+
+        /*
+         * Time-tracking settings: one app-wide row, not owned by any user, so it
+         * has no query filter. The check constraint keeps it to that one row.
+         */
+        modelBuilder.Entity<TimeTrackingSettings>(entity =>
+        {
+            entity.ToTable("time_tracking_settings", table =>
+                table.HasCheckConstraint("ck_time_tracking_settings_single_row", "id = 1"));
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.Id).HasColumnName("id").ValueGeneratedNever();
+            entity.Property(s => s.MaxEntriesPerCard).HasColumnName("max_entries_per_card");
+            entity.Property(s => s.MaxRunningTimers).HasColumnName("max_running_timers");
+            entity.Property(s => s.UpdatedAt).HasColumnName("updated_at");
+        });
 
         // Board
         modelBuilder.Entity<Board>(entity =>
