@@ -18,10 +18,12 @@ import * as authService from '../api/authService';
 /**
  * @typedef {Object} AuthValue
  * @property {'loading'|'signedIn'|'signedOut'} status
- * @property {{ email: string } | null} user
+ * @property {{ email: string, isAdmin: boolean } | null} user
  * @property {(email: string, password: string) => Promise<void>} signIn
  * @property {(email: string, password: string) => Promise<void>} register
  * @property {() => Promise<void>} signOut
+ * @property {() => Promise<void>} refreshUser - Re-reads the signed-in user,
+ *   e.g. after an admin changes their own Admin role.
  */
 
 /** @type {import('react').Context<AuthValue | null>} */
@@ -92,9 +94,15 @@ export default function AuthProvider({ children }) {
 		setStatus('signedOut');
 	}, []);
 
+	const refreshUser = useCallback(async () => {
+		/* A 401 here is handled like any other: onUnauthorized signs the user out. */
+		const response = await authService.getCurrentUser();
+		setUser(response.data);
+	}, []);
+
 	const value = useMemo(
-		() => ({ status, user, signIn, register, signOut }),
-		[status, user, signIn, register, signOut]
+		() => ({ status, user, signIn, register, signOut, refreshUser }),
+		[status, user, signIn, register, signOut, refreshUser]
 	);
 
 	return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

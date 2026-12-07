@@ -9,7 +9,10 @@
 
 import api from '../../../shared/api/api';
 
-/** The signed-in user (`{ data: { email } }`); rejects with status 401 when signed out. */
+/**
+ * The signed-in user (`{ data: { email, isAdmin } }`); rejects with status 401
+ * when signed out. `isAdmin` is read fresh from the database each time.
+ */
 export function getCurrentUser() {
 	return api.get('/api/auth/me');
 }

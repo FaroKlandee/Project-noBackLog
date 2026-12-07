@@ -242,3 +242,82 @@ describe('signed in', () => {
 		expect(router.state.location.pathname).toBe('/login');
 	});
 });
+
+describe('admin settings', () => {
+	let accounts;
+
+	beforeEach(() => {
+		session = { email: 'ada@example.com', isAdmin: true };
+		accounts = [
+			{ id: 'u1', email: 'ada@example.com', isAdmin: true },
+			{ id: 'u2', email: 'bob@example.com', isAdmin: true },
+		];
+
+		server.use(
+			http.get(apiUrl('/api/auth/me'), () =>
+				HttpResponse.json({
+					success: true,
+					data: { ...session, isAdmin: accounts.find((a) => a.email === session.email).isAdmin },
+				})
+			),
+			http.get(apiUrl('/api/timelogs/settings'), () =>
+				HttpResponse.json({ data: { maxEntriesPerCard: 5, maxRunningTimers: 2 } })
+			),
+			http.get(apiUrl('/api/admin/users'), () => HttpResponse.json({ data: accounts })),
+			http.put(apiUrl('/api/admin/users/:id/admin'), async ({ params, request }) => {
+				const { isAdmin } = await request.json();
+				accounts = accounts.map((a) => (a.id === params.id ? { ...a, isAdmin } : a));
+				return HttpResponse.json({ data: accounts.find((a) => a.id === params.id) });
+			})
+		);
+	});
+
+	it('opens the settings page from the account menu for an admin', async () => {
+		const { user, router } = renderAt('/boards');
+
+		await user.click(await screen.findByRole('button', { name: 'Account' }));
+		await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+
+		expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+		expect(router.state.location.pathname).toBe('/settings');
+		expect(await screen.findByLabelText('Entries per card')).toHaveValue(5);
+	});
+
+	it('has no Settings item for someone who is not an admin', async () => {
+		accounts[0].isAdmin = false;
+		const { user } = renderAt('/boards');
+
+		await user.click(await screen.findByRole('button', { name: 'Account' }));
+
+		expect(screen.getByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument();
+		expect(screen.queryByRole('menuitem', { name: 'Settings' })).not.toBeInTheDocument();
+	});
+
+	it('sends someone who is not an admin from /settings to the boards list', async () => {
+		accounts[0].isAdmin = false;
+		const { router } = renderAt('/settings');
+
+		expect(await screen.findByRole('link', { name: 'Sprint 1' })).toBeInTheDocument();
+		expect(router.state.location.pathname).toBe('/boards');
+	});
+
+	it('leaves the page after an admin removes their own admin access', async () => {
+		const { user, router } = renderAt('/settings');
+
+		await user.click(await screen.findByRole('switch', { name: 'Admin: ada@example.com' }));
+		await user.click(screen.getByRole('button', { name: 'Remove' }));
+
+		expect(await screen.findByRole('link', { name: 'Sprint 1' })).toBeInTheDocument();
+		expect(router.state.location.pathname).toBe('/boards');
+		expect(accounts[0].isAdmin).toBe(false);
+	});
+
+	it('goes back to the boards list from the settings page', async () => {
+		const { user, router } = renderAt('/settings');
+
+		await user.click(await screen.findByRole('link', { name: 'Boards' }));
+
+		expect(await screen.findByRole('link', { name: 'Sprint 1' })).toBeInTheDocument();
+		expect(router.state.location.pathname).toBe('/boards');
+	});
+});

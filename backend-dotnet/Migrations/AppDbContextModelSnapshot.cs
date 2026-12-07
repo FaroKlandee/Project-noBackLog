@@ -46,6 +46,15 @@ namespace NoBacklog.Api.Migrations
                         .HasDatabaseName("RoleNameIndex");
 
                     b.ToTable("AspNetRoles", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = "3d6f1c2a-8b4e-4f0a-9c7d-2e5b8a1f6c90",
+                            ConcurrencyStamp = "3d6f1c2a-8b4e-4f0a-9c7d-2e5b8a1f6c90",
+                            Name = "Admin",
+                            NormalizedName = "ADMIN"
+                        });
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -386,6 +395,32 @@ namespace NoBacklog.Api.Migrations
                         .HasFilter("end_time IS NULL");
 
                     b.ToTable("time_logs", (string)null);
+                });
+
+            modelBuilder.Entity("NoBacklog.Api.Models.TimeTrackingSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<int>("MaxEntriesPerCard")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_entries_per_card");
+
+                    b.Property<int>("MaxRunningTimers")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_running_timers");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("time_tracking_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_time_tracking_settings_single_row", "id = 1");
+                        });
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>

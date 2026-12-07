@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
+using NoBacklog.Api.Data;
 using NoBacklog.Api.Models;
 using NoBacklog.Api.Services;
 using NoBacklog.Api.Tests.Infrastructure;
@@ -14,24 +15,19 @@ public class TimeLogServiceTests : IDisposable
     public void Dispose() => _db.Dispose();
 
     private TimeLogService CreateService(int maxEntriesPerCard = 5, int maxRunningTimers = 2) =>
-        new(_db.NewContext(), Options.Create(new TimeTrackingOptions
+        CreateService(_db.NewContext(), maxEntriesPerCard, maxRunningTimers);
+
+    /* The limits come from config defaults here: no admin-saved row exists unless a test saves one. */
+    private static TimeLogService CreateService(AppDbContext context, int maxEntriesPerCard = 5, int maxRunningTimers = 2) =>
+        new(context, new TimeTrackingSettingsService(context, Options.Create(new TimeTrackingOptions
         {
             MaxEntriesPerCard = maxEntriesPerCard,
             MaxRunningTimers = maxRunningTimers,
-        }));
+        })));
 
     private static readonly DateTime Start = new(2026, 1, 1, 9, 0, 0, DateTimeKind.Utc);
 
-    /* ---- Settings / queries ---- */
-
-    [Fact]
-    public void GetSettings_ReturnsConfiguredLimits()
-    {
-        var settings = CreateService(maxEntriesPerCard: 7, maxRunningTimers: 3).GetSettings();
-
-        Assert.Equal(7, settings.MaxEntriesPerCard);
-        Assert.Equal(3, settings.MaxRunningTimers);
-    }
+    /* ---- Queries ---- */
 
     [Fact]
     public async Task GetAllTimeLogs_FiltersByCardAndOrdersByStartTime()
@@ -198,9 +194,7 @@ public class TimeLogServiceTests : IDisposable
         // A concurrent request starts a timer on the same card after this one's
         // "already running?" check passed but before its insert is saved.
         var card = _db.AddCardWithParents();
-        var service = new TimeLogService(
-            _db.NewContext(new BeforeSaveInterceptor(() => _db.AddTimeLog(card.Id, Start))),
-            Options.Create(new TimeTrackingOptions()));
+        var service = CreateService(_db.NewContext(new BeforeSaveInterceptor(() => _db.AddTimeLog(card.Id, Start))));
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartTimeLogAsync(card.Id));
 

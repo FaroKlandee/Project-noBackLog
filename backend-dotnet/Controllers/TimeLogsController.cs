@@ -9,10 +9,12 @@ namespace NoBacklog.Api.Controllers;
 public class TimeLogsController : ControllerBase
 {
     private readonly ITimeLogService _timeLogService;
+    private readonly ITimeTrackingSettingsService _settings;
 
-    public TimeLogsController(ITimeLogService timeLogService)
+    public TimeLogsController(ITimeLogService timeLogService, ITimeTrackingSettingsService settings)
     {
         _timeLogService = timeLogService;
+        _settings = settings;
     }
 
     // GET /api/timelogs
@@ -25,16 +27,13 @@ public class TimeLogsController : ControllerBase
     }
 
     // GET /api/timelogs/settings
-    // Exposes the server-side time-tracking limits the UI needs to render.
+    // The time-tracking limits in effect, which the UI needs to render. Any
+    // signed-in user may read them; only an admin may change them (AdminController).
     [HttpGet("settings")]
-    public IActionResult GetSettings()
+    public async Task<IActionResult> GetSettings()
     {
-        var settings = _timeLogService.GetSettings();
-        return Ok(new
-        {
-            success = true,
-            data = new { settings.MaxEntriesPerCard, settings.MaxRunningTimers },
-        });
+        var limits = await _settings.GetAsync();
+        return Ok(new { success = true, data = limits });
     }
 
     // GET /api/timelogs/running
