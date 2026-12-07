@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +25,11 @@ namespace NoBacklog.Api.Tests.Infrastructure;
  * The "Testing" environment keeps the gitignored appsettings.Development.json
  * out of the picture. Time-tracking limits default to TimeTrackingOptions'
  * values unless overridden through the constructor.
+ *
+ * Sign-in: CreateOwnerClient() / CreateClientAs(userId) send TestAuthHandler's
+ * header and act as that user; CreateClient() sends nothing, so it is signed
+ * out until it signs in through /api/auth like the browser does (it keeps
+ * cookies between requests).
  */
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
@@ -49,7 +56,28 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>(options => options.UseSqlite(Db.Connection));
+
+            services.AddAuthentication()
+                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { })
+                .AddPolicyScheme("TestOrCookie", null, options =>
+                    options.ForwardDefaultSelector = context =>
+                        context.Request.Headers.ContainsKey(TestAuthHandler.UserHeader)
+                            ? TestAuthHandler.SchemeName
+                            : IdentityConstants.ApplicationScheme);
+
+            /* Authenticate through the selector; challenges still go to the cookie handler's 401. */
+            services.Configure<AuthenticationOptions>(options => options.DefaultAuthenticateScheme = "TestOrCookie");
         });
+    }
+
+    /* A client signed in as Db.DefaultOwnerId, the owner of everything AddBoard seeds by default. */
+    public HttpClient CreateOwnerClient() => CreateClientAs(Db.DefaultOwnerId);
+
+    public HttpClient CreateClientAs(string userId)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, userId);
+        return client;
     }
 
     protected override void Dispose(bool disposing)

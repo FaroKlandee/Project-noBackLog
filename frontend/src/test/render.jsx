@@ -6,16 +6,36 @@
  * `border.active`). MUI's default theme doesn't define those, so a component
  * rendered without the app theme crashes before any assertion runs. Every
  * component test renders through `renderWithTheme` instead of plain `render`.
+ *
+ * It also provides a signed-in AuthContext (TEST_USER), so components that
+ * read `useAuth` — the account menu in page headers — render without the
+ * real AuthProvider and its `/api/auth/me` request. Tests of the sign-in flow
+ * mount `routes`, whose own AuthProvider takes precedence.
  */
 
 import { ThemeProvider } from '@mui/material';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import theme from '../app/theme';
+import { AuthContext } from '../features/auth/index.js';
+
+export const TEST_USER = { email: 'tester@example.com' };
+
+const SIGNED_IN = {
+	status: 'signedIn',
+	user: TEST_USER,
+	signIn: async () => {},
+	register: async () => {},
+	signOut: async () => {},
+};
 
 /** Wraps a tree in the app theme; also passed to `rerender` via `wrapper`. */
 function ThemeWrapper({ children }) {
-	return <ThemeProvider theme={theme}>{children}</ThemeProvider>;
+	return (
+		<ThemeProvider theme={theme}>
+			<AuthContext.Provider value={SIGNED_IN}>{children}</AuthContext.Provider>
+		</ThemeProvider>
+	);
 }
 
 /**

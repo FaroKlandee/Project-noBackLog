@@ -9,7 +9,7 @@ public class TimeLogsControllerTests : IDisposable
     private readonly ApiFactory _api = new(maxEntriesPerCard: 3, maxRunningTimers: 2);
     private readonly HttpClient _client;
 
-    public TimeLogsControllerTests() => _client = _api.CreateClient();
+    public TimeLogsControllerTests() => _client = _api.CreateOwnerClient();
 
     public void Dispose()
     {

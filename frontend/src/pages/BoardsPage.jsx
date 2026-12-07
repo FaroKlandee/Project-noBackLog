@@ -15,17 +15,33 @@
  * Boards — feature component that fetches all boards via `useBoards` and
  *          renders them as a responsive grid of BoardCard items.
  */
+import { Box, Typography } from '@mui/material';
+import { AccountMenu } from '../features/auth/index.js';
 import { Boards } from '../features/boards/index.js';
 
 /**
  * BoardsPage component.
  *
- * Thin page wrapper that renders the `Boards` feature component.
- * All data-fetching and presentation logic lives inside `Boards`.
+ * Thin page wrapper: a header with the page title and the account menu,
+ * then the `Boards` feature component, where all data-fetching and
+ * presentation logic lives.
  *
  * @component
  * @returns {JSX.Element} The full boards listing view.
  */
 export default function BoardsPage() {
-	return <Boards />;
+	return (
+		<>
+			<Box
+				component="header"
+				sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}
+			>
+				<Typography variant="h5" component="h1" sx={{ fontWeight: 600 }}>
+					Boards
+				</Typography>
+				<AccountMenu />
+			</Box>
+			<Boards />
+		</>
+	);
 }

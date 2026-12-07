@@ -1,4 +1,8 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using NoBacklog.Api.Data;
 using NoBacklog.Api.Json;
@@ -29,6 +33,67 @@ builder.Services.AddControllers()
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
+// The signed-in user, which AppDbContext uses to scope every query to that user's boards.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+
+// Accounts: ASP.NET Identity users stored in Postgres, signed in with a cookie (see AuthController).
+builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
+    .AddIdentityCookies();
+
+builder.Services.AddIdentityCore<IdentityUser>(options =>
+    {
+        options.User.RequireUniqueEmail = true;
+
+        /*
+         * Length over character classes, as current NIST guidance recommends:
+         * a long passphrase is accepted without a forced digit or symbol.
+         */
+        options.Password.RequiredLength = 8;
+        options.Password.RequireDigit = false;
+        options.Password.RequireLowercase = false;
+        options.Password.RequireUppercase = false;
+        options.Password.RequireNonAlphanumeric = false;
+
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+    })
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddSignInManager();
+
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.Cookie.Name = "nobacklog.auth";
+    options.Cookie.HttpOnly = true;
+    /*
+     * Lax: sent on the SPA's own requests (localhost:5173 and :5000 are the
+     * same site; the port doesn't count), but not on cross-site POSTs, which is
+     * the CSRF protection. Secure follows the request, so plain-http local
+     * development works; a deployment behind https gets a Secure cookie.
+     */
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.ExpireTimeSpan = TimeSpan.FromDays(14);
+    options.SlidingExpiration = true;
+
+    /*
+     * The cookie handler's default is a 302 to a server-side login page, which
+     * an API has none of: answer 401/403 in the usual envelope instead.
+     */
+    options.Events.OnRedirectToLogin = context =>
+        WriteAuthFailure(context, StatusCodes.Status401Unauthorized, "Sign in to continue.");
+    options.Events.OnRedirectToAccessDenied = context =>
+        WriteAuthFailure(context, StatusCodes.Status403Forbidden, "You don't have access to this.");
+});
+
+// Every endpoint needs a signed-in user unless it says [AllowAnonymous].
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
+
 // Time tracking settings (defaults in TimeTrackingOptions; override via "TimeTracking" config section)
 builder.Services.Configure<TimeTrackingOptions>(
     builder.Configuration.GetSection(TimeTrackingOptions.SectionName));
@@ -39,14 +104,25 @@ builder.Services.AddScoped<IListService, ListService>();
 builder.Services.AddScoped<ICardService, CardService>();
 builder.Services.AddScoped<ITimeLogService, TimeLogService>();
 
-// CORS
+/*
+ * CORS
+ *
+ * The browser only sends the sign-in cookie cross-origin with credentials
+ * allowed, and that can't be combined with "any origin", so the frontend's
+ * origins are listed. Override with Cors:AllowedOrigins (e.g. to add a LAN
+ * address for testing on a phone); the default is the Vite dev server.
+ */
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? ["http://localhost:5173"];
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.AllowAnyOrigin()
+        policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
-              .AllowAnyMethod();
+              .AllowAnyMethod()
+              .AllowCredentials();
     });
 });
 
@@ -54,13 +130,21 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 app.UseCors("AllowFrontend");
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 
 // Health check route
-app.MapGet("/", () => Results.Ok(new { message = "NoBacklog API is running..." }));
+app.MapGet("/", () => Results.Ok(new { message = "NoBacklog API is running..." }))
+    .AllowAnonymous();
 
 app.Run();
+
+static Task WriteAuthFailure(RedirectContext<CookieAuthenticationOptions> context, int status, string message)
+{
+    context.Response.StatusCode = status;
+    return context.Response.WriteAsJsonAsync(new { success = false, message });
+}
 
 // Exposes the implicit top-level Program class to WebApplicationFactory<Program> in backend-tests.
 public partial class Program { }

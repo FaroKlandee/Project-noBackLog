@@ -9,7 +9,8 @@ namespace NoBacklog.Api.Models;
  * exists (which needs auth/roles first).
  *
  *   MaxEntriesPerCard — stored entries per card; a running entry counts toward it.
- *   MaxRunningTimers  — timers running at the same time across ALL cards.
+ *   MaxRunningTimers  — timers one user has running at the same time, across all
+ *                       of their cards (AppDbContext scopes the count to the user).
  */
 public class TimeTrackingOptions
 {

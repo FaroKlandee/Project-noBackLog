@@ -19,7 +19,7 @@ public class TimeLogService : ITimeLogService
 
     public TimeTrackingOptions GetSettings() => _options;
 
-    /* Every running timer app-wide, with its card's title for display. */
+    /* Every running timer of the current user (AppDbContext's filter), with its card's title for display. */
     public async Task<IEnumerable<RunningTimerSummary>> GetRunningTimersAsync()
     {
         return await _context.TimeLogs
@@ -143,8 +143,8 @@ public class TimeLogService : ITimeLogService
      * Start a timer on a card. The start time is stamped here, not supplied by
      * the client. A card may have at most one running (EndTime == null) entry,
      * its total entry count — running included — is capped by
-     * TimeTrackingOptions.MaxEntriesPerCard, and the number of timers running
-     * across all cards is capped by TimeTrackingOptions.MaxRunningTimers.
+     * TimeTrackingOptions.MaxEntriesPerCard, and the number of timers the user
+     * has running across all their cards is capped by TimeTrackingOptions.MaxRunningTimers.
      */
     public async Task<TimeLog> StartTimeLogAsync(int cardId)
     {

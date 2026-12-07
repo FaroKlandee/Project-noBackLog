@@ -119,11 +119,13 @@ NoBacklog is a modern task management system that combines:
 nobacklog/
 ├── backend-dotnet/
 │   ├── Controllers/
+│   │   ├── AuthController.cs      # register, login, logout, me
 │   │   ├── BoardsController.cs
 │   │   ├── ListsController.cs
 │   │   ├── CardsController.cs
 │   │   └── TimeLogsController.cs
 │   ├── Models/
+│   │   ├── AuthRequest.cs         # { email, password } for register/login
 │   │   ├── Board.cs
 │   │   ├── List.cs
 │   │   ├── Card.cs
@@ -135,25 +137,28 @@ nobacklog/
 │   │   ├── RunningTimerSummary.cs
 │   │   └── TimeTrackingOptions.cs # MaxEntriesPerCard / MaxRunningTimers
 │   ├── Json/
-│   │   └── TrimmingStringConverter.cs
+│   │   ├── TrimmingStringConverter.cs
+│   │   └── UntrimmedStringConverter.cs  # opt-out for passwords
 │   ├── Services/
 │   │   ├── Interfaces/           # IBoardService, IListService, ICardService, ITimeLogService
+│   │   ├── CurrentUser.cs         # ICurrentUser: the signed-in user, for AppDbContext's filters
 │   │   ├── BoardService.cs
 │   │   ├── ListService.cs
 │   │   ├── CardService.cs
 │   │   └── TimeLogService.cs
 │   ├── Data/
-│   │   └── AppDbContext.cs
+│   │   └── AppDbContext.cs        # Identity tables + per-user query filters
 │   ├── Migrations/                # EF Core schema migrations
-│   ├── Program.cs                 # App entry point, DI, CORS, DbContext config
+│   ├── Program.cs                 # App entry point, DI, Identity + cookie auth, CORS, DbContext config
 │   └── NoBacklog.Api.csproj
 │
 ├── backend-tests/
 │   ├── Infrastructure/
 │   │   ├── TestDb.cs              # per-test in-memory SQLite database + seed helpers
 │   │   ├── ApiFactory.cs          # in-memory API host (WebApplicationFactory) on that database
+│   │   ├── TestAuthHandler.cs     # signs a request in as the user in its X-Test-User header
 │   │   └── ApiAssert.cs           # response envelope assertions (incl. model-validation 400s)
-│   ├── Controllers/               # HTTP-level tests, one class per controller
+│   ├── Controllers/               # HTTP-level tests, one class per controller, plus OwnershipTests
 │   ├── Services/                  # BoardService, ListService, CardService, TimeLogService tests
 │   └── NoBacklog.Api.Tests.csproj
 │
@@ -161,14 +166,15 @@ nobacklog/
     └── src/
         ├── app/                    # main.jsx, routes.jsx, theme.js
         ├── test/                   # Vitest setup, MSW server, apiUrl + renderWithTheme helpers
-        ├── pages/                  # BoardsPage, BoardDetailPage
+        ├── pages/                  # BoardsPage, BoardDetailPage, LoginPage, RegisterPage, NotFoundPage
         ├── features/
+        │   ├── auth/                # api, AuthProvider + useAuth, RequireAuth guard, AuthForm, AccountMenu
         │   ├── boards/              # api, components, hooks
         │   ├── lists/               # api, components, hooks, constants
         │   ├── cards/               # api, components (incl. CardEditDialog), hooks, constants, rank.js
         │   └── timeLogs/            # api, components, hooks, utils
         └── shared/
-            ├── api/                 # shared fetch client (api.js): timeout, error envelope → Error
+            ├── api/                 # shared fetch client (api.js): cookie credentials, timeout, error envelope → Error, 401 listeners
             └── components/          # shared UI (FieldLabel, LoadError)
 ```
 
@@ -242,6 +248,19 @@ Dev:        http://localhost:5000/api
 Production: TBD
 ```
 
+### Auth Endpoints
+```
+POST   /auth/register   - Create an account and sign it in (body: { email, password }; 409 if the email is taken)
+POST   /auth/login      - Sign in (body: { email, password }; 401 on a wrong password, and after 5 failures the account locks for 5 minutes)
+POST   /auth/logout     - Sign out
+GET    /auth/me         - The signed-in user ({ email }); 401 when signed out
+```
+Accounts are ASP.NET Identity users in Postgres; the session is an HttpOnly, SameSite=Lax cookie (`nobacklog.auth`, 14 days, sliding). Passwords need at least 8 characters and no particular character classes.
+
+Every other endpoint requires a signed-in user and answers `401` in the usual envelope otherwise. Each board belongs to the user who created it, and a user only sees and changes their own boards and the lists, cards and time logs under them; anything else answers `404`, as if it didn't exist (global query filters in `AppDbContext`). Boards created before accounts existed belong to the **first account registered**.
+
+The frontend sends the cookie cross-origin, so CORS allows credentials for listed origins only: `Cors:AllowedOrigins` in `appsettings*.json` (default `http://localhost:5173`). Add the LAN address there to test from a phone.
+
 ### Board Endpoints
 ```
 GET    /boards          - Get all boards
@@ -278,7 +297,7 @@ GET    /timelogs        - Get all time logs (optional: ?cardId=xxx)
 POST   /timelogs            - Create new time log
 POST   /timelogs/start      - Start a timer on a card (body: { cardId }; server stamps start time)
 POST   /timelogs/:id/finish - Finish a running timer (server stamps end time, computes duration in ms)
-GET    /timelogs/running    - Every running timer across all cards ({ id, cardId, cardTitle, startTime }[])
+GET    /timelogs/running    - Every running timer across the user's cards ({ id, cardId, cardTitle, startTime }[])
 GET    /timelogs/settings   - Time-tracking settings ({ maxEntriesPerCard, maxRunningTimers })
 GET    /timelogs/:id        - Get time log by ID
 PUT    /timelogs/:id        - Correct a time log's startTime/endTime (omitted = unchanged; end must follow start, no future times, a running entry's end can't be set)
@@ -287,7 +306,7 @@ DELETE /timelogs/:id        - Delete time log
 Time-tracking rules (each returns `409 Conflict` when violated):
 - A card may have **one running timer** at a time. The database enforces this too (partial unique index `ix_time_logs_card_id_running` on `card_id WHERE end_time IS NULL`), so two concurrent starts can't both succeed; the loser gets the same 409.
 - A card stores at most `TimeTracking:MaxEntriesPerCard` entries, running included (**default 5**).
-- At most `TimeTracking:MaxRunningTimers` timers may run at once across **all** cards (**default 2**).
+- At most `TimeTracking:MaxRunningTimers` timers may run at once across **all of one user's** cards (**default 2**).
 
 Both limits are placeholder settings until a project-manager settings UI exists — override
 them in `appsettings*.json`:
@@ -329,7 +348,8 @@ Requests rejected by model validation before a controller runs (`[Required]`, `[
 - `200` - Success (GET, PUT, DELETE, PATCH)
 - `201` - Created (POST)
 - `400` - Validation Error (client error)
-- `404` - Resource Not Found
+- `401` - Not signed in (or a wrong password on login)
+- `404` - Resource Not Found (including another user's resources)
 - `409` - Conflict (time-tracking limits)
 - `500` - Server Error (unhandled)
 
@@ -352,6 +372,7 @@ dotnet test backend-tests
 - **Coverage focus:** reference-integrity errors (unknown parent IDs), not-found paths, partial-update semantics (card/list `PUT`), cascade deletes, ordering and tie-breaks, and boundary values for the time-tracking limits (one below / at `MaxEntriesPerCard` and `MaxRunningTimers`).
 - **Controller tests:** `Infrastructure/ApiFactory.cs` hosts the real app (`Program.cs`: routing, `[ApiController]` model validation, JSON options, controllers, services) in memory with `WebApplicationFactory<Program>`, swapping Postgres for the test's SQLite database and overriding the time-tracking limits through configuration. Seeding and read-back go through the same `TestDb` helpers. They cover the `{ success, message, data }` envelope, the controllers' own 400 checks, the exception mapping (`KeyNotFoundException` → 404, `ArgumentException` → 400, `InvalidOperationException` → 409), route constraints, enum-as-string JSON and inbound trimming.
 - **Two sources of 400:** a controller's own checks (e.g. `listId` missing, blank `PUT` title) and anything `[ApiController]` rejects before the action runs (blank or whitespace names, which trim to `""` and fail `[Required]`; `[MaxLength]`; malformed JSON; unknown enum values; a non-numeric `{id}`). Both return the `{ success, message }` envelope; the second also carries `errors` and is checked with `ApiAssert.ValidationFailure`.
+- **Signing in:** `ApiFactory.CreateOwnerClient()` acts as the user who owns everything `TestDb` seeds, through a test-only authentication scheme (`TestAuthHandler`). `AuthControllerTests` use plain clients instead and go through the real Identity cookie; `OwnershipTests` check that another user's boards, lists, cards and time logs are all 404 and untouched.
 - **Known gap vs. production:** SQLite orders strings with a binary collation, while Postgres uses the database collation, so `Card.Position` ordering isn't verified against Postgres itself.
 
 ### Frontend (Vitest)
@@ -554,7 +575,7 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 
 ### Follow-ups from time tracking
 - [x] Manual editing of a time entry's start/finish times
-- [ ] Project-manager settings UI for `MaxEntriesPerCard` / `MaxRunningTimers` (after auth/roles)
+- [ ] Project-manager settings UI for `MaxEntriesPerCard` / `MaxRunningTimers` (accounts exist now; still needs roles)
 - [x] DB-level guard for one running timer per card (partial unique index on `card_id WHERE end_time IS NULL`); a start that loses the race to a concurrent one gets the usual 409
 - [x] Decide the fate of the unused `Card.TimeTracked` column (sync from logs or drop): dropped. It was meant as a cached per-card total of logged time, but nothing ever wrote it, and the UI sums the time-log entries instead (migration `DropCardTimeTracked`)
 - [x] Surface the server's error `message` in `api.js` instead of the generic `HTTP error: 409`
@@ -598,7 +619,7 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 - [ ] Optional Postgres Testcontainers run to verify `Position` ordering under the real collation
 
 ### Future Features
-- [ ] User authentication
+- [x] User authentication: email-and-password accounts (ASP.NET Identity, cookie session), sign-in and create-account pages, an account menu with sign-out, and boards owned by their creator
 - [ ] AI command processing
 - [ ] Deployment to production
 - [ ] Mobile responsiveness optimization

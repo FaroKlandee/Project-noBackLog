@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using NoBacklog.Api.Data;
 using NoBacklog.Api.Models;
+using NoBacklog.Api.Services;
 
 namespace NoBacklog.Api.Tests.Infrastructure;
 
@@ -24,6 +26,12 @@ namespace NoBacklog.Api.Tests.Infrastructure;
  *
  * Controller tests (ApiFactory) reuse this class: the API under test is
  * pointed at Connection, and the seed helpers below write to the same database.
+ *
+ * Ownership: NewContext() is unscoped (sees every user's boards), which is
+ * what the service tests want; NewContextFor(userId) is scoped like the API's.
+ * AddBoard gives a board to DefaultOwnerId unless told otherwise, a user
+ * created on first use, so tests that don't care about ownership needn't
+ * mention it and ApiFactory.CreateOwnerClient() sees everything they seed.
  */
 public sealed class TestDb : IDisposable
 {
@@ -45,6 +53,9 @@ public sealed class TestDb : IDisposable
 
     public AppDbContext NewContext() => new(_options);
 
+    /* A context scoped to one user, as the API builds it for a signed-in request. */
+    public AppDbContext NewContextFor(string? userId) => new(_options, new FixedCurrentUser(userId));
+
     /* A context with EF interceptors attached, e.g. to run something mid-SaveChanges. */
     public AppDbContext NewContext(params IInterceptor[] interceptors) =>
         new(new DbContextOptionsBuilder<AppDbContext>()
@@ -57,10 +68,32 @@ public sealed class TestDb : IDisposable
 
     /* Seed helpers — each writes through its own context and returns the saved entity. */
 
-    public Board AddBoard(string name = "Board")
+    private string? _defaultOwnerId;
+
+    /* The user AddBoard gives boards to by default; created the first time it's asked for. */
+    public string DefaultOwnerId => _defaultOwnerId ??= AddUser("owner@test.local").Id;
+
+    /* A user row with no password: enough to own boards and to sign in as through ApiFactory's test scheme. */
+    public IdentityUser AddUser(string email)
     {
         using var context = NewContext();
-        var board = new Board { Name = name };
+        var user = new IdentityUser
+        {
+            UserName = email,
+            NormalizedUserName = email.ToUpperInvariant(),
+            Email = email,
+            NormalizedEmail = email.ToUpperInvariant(),
+            SecurityStamp = Guid.NewGuid().ToString(),
+        };
+        context.Users.Add(user);
+        context.SaveChanges();
+        return user;
+    }
+
+    public Board AddBoard(string name = "Board", string? ownerId = null)
+    {
+        using var context = NewContext();
+        var board = new Board { Name = name, OwnerId = ownerId ?? DefaultOwnerId };
         context.Boards.Add(board);
         context.SaveChanges();
         return board;

@@ -17,3 +17,5 @@
 export { default as BoardsPage } from './BoardsPage';
 export { default as BoardDetailPage } from './BoardDetailPage';
 export { default as NotFoundPage } from './NotFoundPage';
+export { default as LoginPage } from './LoginPage';
+export { default as RegisterPage } from './RegisterPage';

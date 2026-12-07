@@ -39,6 +39,7 @@ import { useCallback, useEffect, useRef } from 'react';
  * move            – @dnd-kit/helpers utility; reorders an array given a drag event.
  */
 import { useParams, useSearchParams } from 'react-router';
+import { AccountMenu } from '../features/auth/index.js';
 import { useBoardDetails } from '../features/boards';
 import { CardEditDialog, CardPreview, generateRank, useBoardCards } from '../features/cards';
 import { ListColumnPreview, ListColumnSkeleton, Lists, useLists } from '../features/lists/';
@@ -687,6 +688,10 @@ export default function BoardDetailPage() {
 							{board.name}
 						</Typography>
 					)}
+					{/* Pushed to the right edge of the header bar. */}
+					<Box sx={{ ml: 'auto', pl: 2 }}>
+						<AccountMenu />
+					</Box>
 				</Box>
 
 				{/*

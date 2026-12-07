@@ -1,0 +1,61 @@
+/**
+ * @fileoverview The signed-in user's menu: an avatar button that opens a menu
+ * showing their email and a "Sign out" item. Placed at the right of each
+ * page's header.
+ */
+
+import { Avatar, Box, Divider, IconButton, Menu, MenuItem, Typography } from '@mui/material';
+import { useState } from 'react';
+import { useAuth } from '../useAuth';
+
+export default function AccountMenu() {
+	const { user, signOut } = useAuth();
+	const [anchor, setAnchor] = useState(null);
+
+	if (!user) return null;
+
+	const close = () => setAnchor(null);
+
+	return (
+		<>
+			<IconButton
+				aria-label="Account"
+				aria-haspopup="menu"
+				aria-expanded={anchor ? 'true' : undefined}
+				onClick={(event) => setAnchor(event.currentTarget)}
+				size="small"
+			>
+				<Avatar sx={{ width: 32, height: 32, fontSize: '0.9rem' }}>
+					{user.email.charAt(0).toUpperCase()}
+				</Avatar>
+			</IconButton>
+			<Menu
+				anchorEl={anchor}
+				open={anchor !== null}
+				onClose={close}
+				anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+				transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+			>
+				{/*
+				 * Plain text, not a disabled MenuItem: a disabled item is dimmed to
+				 * near-unreadable, and it isn't something to choose anyway.
+				 */}
+				<Box sx={{ px: 2, pt: 0.5, pb: 1 }}>
+					<Typography variant="caption" color="text.secondary">
+						Signed in as
+					</Typography>
+					<Typography variant="body2">{user.email}</Typography>
+				</Box>
+				<Divider />
+				<MenuItem
+					onClick={() => {
+						close();
+						signOut();
+					}}
+				>
+					Sign out
+				</MenuItem>
+			</Menu>
+		</>
+	);
+}

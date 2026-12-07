@@ -9,7 +9,7 @@ public class ListsControllerTests : IDisposable
     private readonly ApiFactory _api = new();
     private readonly HttpClient _client;
 
-    public ListsControllerTests() => _client = _api.CreateClient();
+    public ListsControllerTests() => _client = _api.CreateOwnerClient();
 
     public void Dispose()
     {

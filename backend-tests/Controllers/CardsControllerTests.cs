@@ -10,7 +10,7 @@ public class CardsControllerTests : IDisposable
     private readonly ApiFactory _api = new();
     private readonly HttpClient _client;
 
-    public CardsControllerTests() => _client = _api.CreateClient();
+    public CardsControllerTests() => _client = _api.CreateOwnerClient();
 
     public void Dispose()
     {

@@ -7,10 +7,16 @@
  * consumed by `<RouterProvider>` in main.jsx.
  *
  * Route map:
- *   /                   → redirect to /boards
- *   /boards             → BoardsPage      (boards listing / dashboard)
- *   /boards/:boardId    → BoardDetailPage (single board with lists & cards)
+ *   /login              → LoginPage       (signed out only)
+ *   /register           → RegisterPage    (signed out only)
+ *   /                   → redirect to /boards          ┐
+ *   /boards             → BoardsPage      (listing)    ├ signed in only (RequireAuth)
+ *   /boards/:boardId    → BoardDetailPage (one board)  ┘
  *   anything else       → NotFoundPage
+ *
+ * Every route sits under one root route that renders AuthProvider, so the
+ * sign-in state is available on every page, and tests that mount `routes`
+ * get the same provider as the app.
  */
 
 /*
@@ -23,8 +29,9 @@
  * BoardDetailPage     – Page component rendered at /boards/:boardId.
  * NotFoundPage        – Page component for every unmatched URL.
  */
-import { Navigate, createBrowserRouter } from 'react-router';
-import { BoardDetailPage, BoardsPage, NotFoundPage } from '../pages/index';
+import { Navigate, Outlet, createBrowserRouter } from 'react-router';
+import { AuthProvider, RequireAuth } from '../features/auth/index.js';
+import { BoardDetailPage, BoardsPage, LoginPage, NotFoundPage, RegisterPage } from '../pages/index';
 
 /**
  * @constant {import('react-router').RouteObject[]} routes
@@ -41,37 +48,56 @@ import { BoardDetailPage, BoardsPage, NotFoundPage } from '../pages/index';
  */
 const routes = [
 	{
-		/*
-		 * The site root has no page of its own; the boards list is the home
-		 * page. `replace` keeps "/" out of history, so Back doesn't bounce.
-		 */
-		path: '/',
-		element: <Navigate to="/boards" replace />,
-	},
-	{
-		/*
-		 * Route 1 — Boards list page.
-		 * Matches the exact path "/boards" and renders the full board grid.
-		 */
-		path: '/boards',
-		element: <BoardsPage />,
-	},
-	{
-		/*
-		 * Route 2 — Board detail page.
-		 * Matches "/boards/<id>" where `:boardId` is a named dynamic segment.
-		 * Example: "/boards/7" → boardId = "7" (string) inside BoardDetailPage.
-		 */
-		path: '/boards/:boardId',
-		element: <BoardDetailPage />,
-	},
-	{
-		/*
-		 * Catch-all — any URL the routes above don't match. Without it React
-		 * Router shows its developer error screen.
-		 */
-		path: '*',
-		element: <NotFoundPage />,
+		/* Root layout: provides the sign-in state to every page below. */
+		element: (
+			<AuthProvider>
+				<Outlet />
+			</AuthProvider>
+		),
+		children: [
+			{ path: '/login', element: <LoginPage /> },
+			{ path: '/register', element: <RegisterPage /> },
+			{
+				/*
+				 * Signed-in pages. RequireAuth sends a signed-out visitor to
+				 * /login and remembers where they were going.
+				 */
+				element: <RequireAuth />,
+				children: [
+					{
+						/*
+						 * The site root has no page of its own; the boards list is the
+						 * home page. `replace` keeps "/" out of history, so Back doesn't
+						 * bounce.
+						 */
+						path: '/',
+						element: <Navigate to="/boards" replace />,
+					},
+					{
+						/* Boards list page. */
+						path: '/boards',
+						element: <BoardsPage />,
+					},
+					{
+						/*
+						 * Board detail page. `:boardId` is read with useParams() inside
+						 * BoardDetailPage, e.g. "/boards/7" → boardId = "7".
+						 */
+						path: '/boards/:boardId',
+						element: <BoardDetailPage />,
+					},
+				],
+			},
+			{
+				/*
+				 * Catch-all — any URL the routes above don't match. Without it React
+				 * Router shows its developer error screen. Outside RequireAuth, so a
+				 * mistyped URL says "not found" rather than asking to sign in.
+				 */
+				path: '*',
+				element: <NotFoundPage />,
+			},
+		],
 	},
 ];
 
