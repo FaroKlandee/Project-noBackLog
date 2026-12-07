@@ -9,7 +9,7 @@ import { http, HttpResponse, delay } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiUrl } from '../../test/apiUrl';
 import { server } from '../../test/server';
-import api from './api';
+import api, { onUnauthorized } from './api';
 
 const PATH = '/api/things';
 
@@ -52,6 +52,47 @@ describe('api', () => {
 			await api.post(PATH, { name: 'Todo' });
 
 			expect(received).toEqual({ name: 'Todo' });
+		});
+	});
+
+	describe('sign-in session', () => {
+		it('sends cookies with every request', async () => {
+			/* Node's fetch doesn't report `credentials` on the request MSW sees, so read the call. */
+			const fetchSpy = vi.spyOn(globalThis, 'fetch');
+			serve(HttpResponse.json({ success: true }));
+
+			await api.get(PATH);
+
+			expect(fetchSpy.mock.calls[0][1]).toMatchObject({ credentials: 'include' });
+			fetchSpy.mockRestore();
+		});
+
+		it('tells onUnauthorized listeners about a 401, and still rejects', async () => {
+			const listener = vi.fn();
+			const unsubscribe = onUnauthorized(listener);
+			serve(
+				HttpResponse.json({ success: false, message: 'Sign in to continue.' }, { status: 401 })
+			);
+
+			const error = await rejection();
+			unsubscribe();
+
+			expect(listener).toHaveBeenCalledOnce();
+			expect(error.status).toBe(401);
+			expect(error.message).toBe('Sign in to continue.');
+		});
+
+		it('leaves listeners alone for other errors and after unsubscribing', async () => {
+			const listener = vi.fn();
+			const unsubscribe = onUnauthorized(listener);
+			serve(HttpResponse.json({ success: false }, { status: 403 }));
+			await rejection();
+
+			unsubscribe();
+			serve(HttpResponse.json({ success: false }, { status: 401 }));
+			await rejection();
+
+			expect(listener).not.toHaveBeenCalled();
 		});
 	});
 

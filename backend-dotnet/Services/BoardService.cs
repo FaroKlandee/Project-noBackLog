@@ -31,6 +31,14 @@ public class BoardService : IBoardService
         board.CreatedAt = DateTime.UtcNow;
         board.UpdatedAt = DateTime.UtcNow;
 
+        /*
+         * The signed-in user owns what they create. OwnerId can't arrive in the
+         * request body (it's [JsonIgnore]), and every API route requires a
+         * signed-in user, so through the API this is always set. Only an
+         * unscoped context (service tests, tooling) keeps the caller's value.
+         */
+        board.OwnerId = _context.CurrentUserId ?? board.OwnerId;
+
         _context.Boards.Add(board);
         await _context.SaveChangesAsync();
 

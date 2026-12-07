@@ -1,0 +1,124 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using NoBacklog.Api.Data;
+using NoBacklog.Api.Models;
+
+namespace NoBacklog.Api.Controllers;
+
+/*
+ * Email-and-password accounts (ASP.NET Identity) with a cookie session.
+ *
+ * A cookie, chosen over bearer tokens, because the only client is the
+ * browser SPA: the cookie is HttpOnly, so script on the page can't read it,
+ * and the browser handles storage and expiry. The cookie's settings and the
+ * 401/403 responses for signed-out requests are in Program.cs.
+ *
+ * Every other route requires a signed-in user (the fallback policy in
+ * Program.cs); register, login and logout opt out with [AllowAnonymous].
+ */
+[ApiController]
+[Route("api/auth")]
+public class AuthController : ControllerBase
+{
+    private readonly UserManager<IdentityUser> _users;
+    private readonly SignInManager<IdentityUser> _signIn;
+    private readonly AppDbContext _context;
+
+    public AuthController(UserManager<IdentityUser> users, SignInManager<IdentityUser> signIn, AppDbContext context)
+    {
+        _users = users;
+        _signIn = signIn;
+        _context = context;
+    }
+
+    // POST /api/auth/register
+    // Creates the account and signs it in.
+    [AllowAnonymous]
+    [HttpPost("register")]
+    public async Task<IActionResult> Register([FromBody] AuthRequest request)
+    {
+        var user = new IdentityUser { UserName = request.Email, Email = request.Email };
+        var result = await _users.CreateAsync(user, request.Password);
+
+        if (!result.Succeeded)
+        {
+            /*
+             * UserName is the email, so a taken address fails both the unique
+             * user-name and unique-email checks; report it once, as a conflict.
+             */
+            if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.DuplicateEmail)))
+                return Conflict(new { success = false, message = "An account with this email already exists." });
+
+            var message = string.Join(" ", result.Errors.Select(e => e.Description));
+            return BadRequest(new { success = false, message });
+        }
+
+        await ClaimOwnerlessBoardsAsync(user);
+        await _signIn.SignInAsync(user, isPersistent: true);
+
+        return StatusCode(StatusCodes.Status201Created,
+            new { success = true, message = "Account created.", data = new { email = user.Email } });
+    }
+
+    // POST /api/auth/login
+    [AllowAnonymous]
+    [HttpPost("login")]
+    public async Task<IActionResult> Login([FromBody] AuthRequest request)
+    {
+        var user = await _users.FindByEmailAsync(request.Email);
+        if (user is null)
+            return Unauthorized(new { success = false, message = "Email or password is incorrect." });
+
+        /* lockoutOnFailure: repeated wrong passwords lock the account for a while (Program.cs). */
+        var result = await _signIn.PasswordSignInAsync(user, request.Password, isPersistent: true, lockoutOnFailure: true);
+
+        if (result.IsLockedOut)
+            return Unauthorized(new { success = false, message = "Too many failed attempts. Try again in a few minutes." });
+
+        if (!result.Succeeded)
+            return Unauthorized(new { success = false, message = "Email or password is incorrect." });
+
+        return Ok(new { success = true, message = "Signed in.", data = new { email = user.Email } });
+    }
+
+    // POST /api/auth/logout
+    // Allowed signed out too, so a second logout (or one after the cookie expired) still succeeds.
+    [AllowAnonymous]
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout()
+    {
+        await _signIn.SignOutAsync();
+        return Ok(new { success = true, message = "Signed out." });
+    }
+
+    // GET /api/auth/me
+    // The signed-in user; a signed-out request gets the fallback policy's 401.
+    [HttpGet("me")]
+    public async Task<IActionResult> Me()
+    {
+        var user = await _users.GetUserAsync(User);
+        if (user is null)
+            return Unauthorized(new { success = false, message = "Sign in to continue." });
+
+        return Ok(new { success = true, data = new { email = user.Email } });
+    }
+
+    /*
+     * Boards made before accounts existed have no owner and are invisible to
+     * everyone. The first account to register takes them over, so the
+     * existing local data isn't stranded. Later accounts never do: by then
+     * there are none left, and a database that starts empty never has any.
+     */
+    private async Task ClaimOwnerlessBoardsAsync(IdentityUser user)
+    {
+        if (await _users.Users.CountAsync() != 1)
+            return;
+
+        await _context.Boards
+            .IgnoreQueryFilters()
+            .Where(b => b.OwnerId == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(b => b.OwnerId, user.Id));
+    }
+}

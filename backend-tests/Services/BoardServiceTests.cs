@@ -99,4 +99,44 @@ public class BoardServiceTests : IDisposable
         Assert.Empty(context.Cards);
         Assert.Empty(context.TimeLogs);
     }
+
+    /* ---- Ownership (scoped contexts, as the API builds them) ---- */
+
+    [Fact]
+    public async Task ScopedContext_SeesOnlyItsUsersBoards()
+    {
+        var other = _db.AddUser("other@example.com");
+        _db.AddBoard("Mine");
+        _db.AddBoard("Theirs", other.Id);
+
+        var boards = await new BoardService(_db.NewContextFor(_db.DefaultOwnerId)).GetAllBoardsAsync();
+
+        Assert.Equal(["Mine"], boards.Select(b => b.Name));
+    }
+
+    [Fact]
+    public async Task ScopedContext_SignedOut_SeesNothingNotEvenOwnerlessBoards()
+    {
+        _db.AddBoard("Owned");
+        using (var context = _db.NewContext())
+        {
+            context.Boards.Add(new Board { Name = "Ownerless" });
+            context.SaveChanges();
+        }
+
+        var boards = await new BoardService(_db.NewContextFor(null)).GetAllBoardsAsync();
+
+        Assert.Empty(boards);
+    }
+
+    [Fact]
+    public async Task ScopedContext_CreateBoard_StampsTheCurrentUser()
+    {
+        var other = _db.AddUser("other@example.com");
+
+        var created = await new BoardService(_db.NewContextFor(_db.DefaultOwnerId))
+            .CreateBoardAsync(new Board { Name = "Mine", OwnerId = other.Id });
+
+        Assert.Equal(_db.DefaultOwnerId, created.OwnerId);
+    }
 }

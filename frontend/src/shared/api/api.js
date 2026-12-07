@@ -9,6 +9,9 @@
  *   - Automatic JSON serialisation of request bodies
  *   - Uniform error handling: non-2xx responses and network/abort errors are
  *     all converted to thrown `Error` instances
+ *   - The sign-in cookie: every request is sent with `credentials: 'include'`,
+ *     and a 401 is announced to `onUnauthorized` listeners (the AuthProvider),
+ *     so an expired session sends the user back to the sign-in page
  *
  * The exported `api` object exposes one method per HTTP verb:
  *   api.get · api.post · api.put · api.delete · api.patch
@@ -31,6 +34,27 @@
  */
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000';
 const TIMEOUT_MS = 5000;
+
+/*
+ * Unauthorized listeners
+ * ───────────────────────────────────────────────────────────────────────────
+ * Called whenever any request comes back 401. The AuthProvider subscribes and
+ * marks the user signed out, which RequireAuth turns into a redirect to
+ * /login. A set rather than a single callback, so tests and future consumers
+ * can subscribe without replacing each other.
+ */
+const unauthorizedListeners = new Set();
+
+/**
+ * Subscribes to 401 responses from any request.
+ *
+ * @param {() => void} listener - Called after each 401.
+ * @returns {() => void} Unsubscribes the listener.
+ */
+export function onUnauthorized(listener) {
+	unauthorizedListeners.add(listener);
+	return () => unauthorizedListeners.delete(listener);
+}
 
 /**
  * Builds the Error thrown for a non-2xx response.
@@ -109,6 +133,12 @@ async function request(method, path, data = null) {
 	const options = {
 		method,
 		signal: controller.signal,
+		/*
+		 * Sends the HttpOnly sign-in cookie to the API, which is on another
+		 * origin (port 5000) than the page. The API's CORS policy allows
+		 * credentials for the frontend's origin only.
+		 */
+		credentials: 'include',
 		headers: {
 			'Content-Type': 'application/json',
 		},
@@ -132,6 +162,9 @@ async function request(method, path, data = null) {
 		 * single catch branch for all error conditions.
 		 */
 		if (!response.ok) {
+			if (response.status === 401) {
+				for (const listener of unauthorizedListeners) listener();
+			}
 			throw await toHttpError(response);
 		}
 

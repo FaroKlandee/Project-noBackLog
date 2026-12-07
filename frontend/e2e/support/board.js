@@ -8,8 +8,14 @@ import { expect } from '@playwright/test';
 /* api.js's fallback and .env.development's value. Stubbed, so nothing listens here. */
 const API = 'http://localhost:5000';
 
+/*
+ * api.js sends cookies (`credentials: 'include'`), and the browser only
+ * accepts such a response from a named origin with credentials allowed, never
+ * from `*`. The page is served by Playwright's webServer (playwright.config.js).
+ */
 const CORS_HEADERS = {
-	'Access-Control-Allow-Origin': '*',
+	'Access-Control-Allow-Origin': 'http://localhost:5199',
+	'Access-Control-Allow-Credentials': 'true',
 	'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
 	'Access-Control-Allow-Headers': 'Content-Type',
 };
@@ -64,6 +70,8 @@ export async function openBoard(page, { failWrites } = {}) {
 					})
 				: json(null);
 		}
+		/* Signed in, so RequireAuth lets the board page render. */
+		if (url.pathname === '/api/auth/me') return json({ email: 'e2e@example.com' });
 		if (url.pathname === '/api/boards/7') return json(BOARD);
 		if (url.pathname === '/api/lists') return json(LISTS);
 		if (url.pathname === '/api/cards') return json(CARDS);
