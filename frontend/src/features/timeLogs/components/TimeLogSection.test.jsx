@@ -245,7 +245,8 @@ describe('TimeLogSection', () => {
 
 			await user.click(await screen.findByRole('button', { name: 'Finish' }));
 
-			expect(await screen.findByRole('button', { name: 'Start' })).toBeEnabled();
+			/* Start renders once the finish lands but stays disabled until the running-list refresh settles. */
+			await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
 			expect(screen.queryByRole('button', { name: 'Finish' })).not.toBeInTheDocument();
 			/* Once in the entry's row, once as the header total. */
 			expect(screen.getAllByText('30m 00s')).toHaveLength(2);
@@ -267,12 +268,26 @@ describe('TimeLogSection', () => {
 			expect(screen.getByText(/entries · Total/)).toHaveTextContent('1/10 entries · Total 30s');
 		});
 
+		/*
+		 * A mutation is two requests: the action itself, then a refresh of the
+		 * app-wide running list. Both are held here so the order is fixed — the
+		 * Start button renders as soon as the finish lands, but stays disabled
+		 * until the refresh settles. (Waiting only for Start to appear raced the
+		 * refresh and failed about 1 run in 15.)
+		 */
 		it('disables every action while one request is in flight', async () => {
-			serveCard({ logs: [finishedLog(1, 60_000), runningLog(3)] });
-			const gate = deferred();
+			const finishGate = deferred();
+			const refreshGate = deferred();
+			serveCard({
+				logs: [finishedLog(1, 60_000), runningLog(3)],
+				running: async (call) => {
+					if (call > 1) await refreshGate.promise;
+					return HttpResponse.json({ data: [] });
+				},
+			});
 			server.use(
 				http.post(apiUrl('/api/timelogs/3/finish'), async () => {
-					await gate.promise;
+					await finishGate.promise;
 					return HttpResponse.json({
 						data: { ...runningLog(3), endTime: '2026-10-05T11:30:00Z', duration: 1_800_000 },
 					});
@@ -287,9 +302,17 @@ describe('TimeLogSection', () => {
 				expect(button).toBeDisabled();
 			}
 
-			gate.resolve();
+			finishGate.resolve();
 
-			expect(await screen.findByRole('button', { name: 'Start' })).toBeEnabled();
+			/* The finish has landed; the running-list refresh is still held. */
+			expect(await screen.findByRole('button', { name: 'Start' })).toBeDisabled();
+			for (const button of screen.getAllByRole('button', { name: 'Delete time entry' })) {
+				expect(button).toBeDisabled();
+			}
+
+			refreshGate.resolve();
+
+			await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
 			for (const button of screen.getAllByRole('button', { name: 'Delete time entry' })) {
 				expect(button).toBeEnabled();
 			}

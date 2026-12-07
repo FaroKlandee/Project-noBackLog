@@ -7,8 +7,10 @@
  * consumed by `<RouterProvider>` in main.jsx.
  *
  * Route map:
+ *   /                   → redirect to /boards
  *   /boards             → BoardsPage      (boards listing / dashboard)
  *   /boards/:boardId    → BoardDetailPage (single board with lists & cards)
+ *   anything else       → NotFoundPage
  */
 
 /*
@@ -16,23 +18,36 @@
  * ───────────────────────────────────────────────────────────────────────────
  * createBrowserRouter – React Router factory that builds a data router backed
  *                       by the HTML5 History API (pushState / popState).
+ * Navigate            – Redirects on render; used to send / to /boards.
  * BoardsPage          – Page component rendered at /boards.
  * BoardDetailPage     – Page component rendered at /boards/:boardId.
+ * NotFoundPage        – Page component for every unmatched URL.
  */
-import { createBrowserRouter } from 'react-router';
-import { BoardDetailPage, BoardsPage } from '../pages/index';
+import { Navigate, createBrowserRouter } from 'react-router';
+import { BoardDetailPage, BoardsPage, NotFoundPage } from '../pages/index';
 
 /**
- * @constant {import('react-router').Router} router
+ * @constant {import('react-router').RouteObject[]} routes
  *
- * The application's single router instance. Each route object maps a URL
- * pattern to a page component:
+ * The application's route table. Each route object maps a URL pattern to a
+ * page component:
  *
  *   path  — URL pattern; segments prefixed with `:` are dynamic parameters
  *            captured by useParams() inside the rendered component.
  *   element — JSX element to render when the URL matches `path`.
+ *
+ * Exported separately from `router` so tests can mount the same table in a
+ * memory router.
  */
-const router = createBrowserRouter([
+const routes = [
+	{
+		/*
+		 * The site root has no page of its own; the boards list is the home
+		 * page. `replace` keeps "/" out of history, so Back doesn't bounce.
+		 */
+		path: '/',
+		element: <Navigate to="/boards" replace />,
+	},
 	{
 		/*
 		 * Route 1 — Boards list page.
@@ -50,12 +65,28 @@ const router = createBrowserRouter([
 		path: '/boards/:boardId',
 		element: <BoardDetailPage />,
 	},
-]);
+	{
+		/*
+		 * Catch-all — any URL the routes above don't match. Without it React
+		 * Router shows its developer error screen.
+		 */
+		path: '*',
+		element: <NotFoundPage />,
+	},
+];
+
+/**
+ * @constant {import('react-router').Router} router
+ *
+ * The application's single router instance, backed by the History API.
+ */
+const router = createBrowserRouter(routes);
 
 /*
  * Export
  * ───────────────────────────────────────────────────────────────────────────
- * Named export so the consumer (main.jsx) imports with an explicit,
- * self-documenting name: `import { router } from './routes'`.
+ * Named exports so the consumer (main.jsx) imports with an explicit,
+ * self-documenting name: `import { router } from './routes'`. `routes` is
+ * for tests.
  */
-export { router };
+export { router, routes };

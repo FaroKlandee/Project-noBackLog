@@ -11,7 +11,9 @@
  *   BoardsPage      – Boards listing view, rendered at /boards.
  *   BoardDetailPage – Single-board detail view (lists + cards), rendered at
  *                     /boards/:boardId. Uses useLists and useBoardDetails.
+ *   NotFoundPage    – Shown for any URL no other route matches.
  */
 
 export { default as BoardsPage } from './BoardsPage';
 export { default as BoardDetailPage } from './BoardDetailPage';
+export { default as NotFoundPage } from './NotFoundPage';
