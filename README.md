@@ -591,7 +591,7 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 
 ### Follow-ups from press-and-drag cards
 - [ ] Test card press-and-drag on a phone (needs the dev server reachable on the LAN, or a deployment)
-- [ ] Fix the flaky `TimeLogSection` "disables every action while one request is in flight" test
+- [x] Fix the flaky `TimeLogSection` "disables every action while one request is in flight" test. It raced the running-list refresh that follows a finish; the test now holds that refresh and waits for Start to be enabled (the "finish" test had the same race)
 - [x] Redirect `/` to `/boards` and add a not-found page (the site root showed React Router's 404 error page). Any unmatched URL now shows `NotFoundPage` with a link back to the boards
 
 ### Next release
