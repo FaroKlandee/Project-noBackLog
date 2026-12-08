@@ -8,6 +8,12 @@
       "port": 5173
     },
     {
+      "name": "frontend-phone",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["-C", "frontend", "dev:phone"],
+      "port": 5173
+    },
+    {
       "name": "backend",
       "runtimeExecutable": "C:\\Program Files\\dotnet\\dotnet.exe",
       "runtimeArgs": ["run", "--project", "backend-dotnet", "--launch-profile", "http"],
