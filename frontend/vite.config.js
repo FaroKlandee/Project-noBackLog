@@ -53,21 +53,6 @@ export default defineConfig({
 	plugins: [react()],
 
 	/**
-	 * `server.proxy` — the dev server forwards `/api/...` to the API on
-	 * localhost:5000. Only used by `pnpm dev:phone` (mode `lan`, see .env.lan),
-	 * where `VITE_API_BASE_URL` is empty so requests go to the page's own
-	 * origin: a phone on the Wi-Fi then needs only port 5173, the API stays on
-	 * localhost, and the sign-in cookie is first-party with no CORS involved.
-	 * Plain `pnpm dev` (and the Playwright tests) call localhost:5000 directly,
-	 * so this proxy sits idle there.
-	 */
-	server: {
-		proxy: {
-			'/api': 'http://localhost:5000',
-		},
-	},
-
-	/**
 	 * `test` configures Vitest (`pnpm test`). Living in this file rather than a
 	 * separate vitest.config.js, so tests are transformed by the same plugins
 	 * as the app.

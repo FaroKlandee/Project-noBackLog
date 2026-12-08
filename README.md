@@ -532,27 +532,7 @@ dotnet run --launch-profile http
 pnpm dev
 ```
 
-`.claude/launch.json` defines the same servers (`frontend`, `backend`, and `frontend-phone` below) for Claude Code's preview tools.
-
-### Testing on a phone
-
-`pnpm dev:phone` (from `frontend/`) serves the app on your Wi-Fi. The dev server proxies `/api` to the API on localhost (`server.proxy` in `vite.config.js`, with `.env.lan` making the app call its own origin), so the phone needs only port 5173. No IP address goes into any file, and the API needs no CORS change.
-
-One-time setup, in an **admin** PowerShell (the Wi-Fi network must be set to *Private* in Windows):
-
-```powershell
-New-NetFirewallRule -DisplayName "nobacklog dev (5173)" -Direction Inbound -Protocol TCP -LocalPort 5173 -Profile Private -Action Allow
-```
-
-Each time:
-
-1. Start the backend as usual.
-2. Run `pnpm dev:phone`. Vite prints `Network:` URLs. Use your Wi-Fi address, such as `http://192.168.0.224:5173/`. Ignore the virtual adapters, such as WSL/Hyper-V (`172.x`) and VirtualBox (`192.168.56.x`).
-3. Open that URL on the phone, on the same Wi-Fi.
-
-**Android without any network setup:** turn on USB debugging on the phone, open `chrome://inspect` in desktop Chrome, and under *Port forwarding* forward `5173` → `localhost:5173` and `5000` → `localhost:5000`. Then open `localhost:5173` on the phone with plain `pnpm dev`. `chrome://inspect` also opens DevTools for the phone's tab, so you can see its console and inspect its layout.
-
-To remove the firewall rule: `Remove-NetFirewallRule -DisplayName "nobacklog dev (5173)"`.
+`.claude/launch.json` defines the same two servers (`frontend`, `backend`) for Claude Code's preview tools.
 
 ---
 
