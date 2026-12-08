@@ -42,6 +42,8 @@ import {
 	Stack,
 	TextField,
 	Typography,
+	useMediaQuery,
+	useTheme,
 } from '@mui/material';
 
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
@@ -72,6 +74,14 @@ const TIME_ESTIMATE_MAX_LENGTH = 50;
  * @returns {JSX.Element} The rendered dialog.
  */
 export default function CardEditDialog({ open, card, onClose, onSave }) {
+	/*
+	 * On a phone (below the `sm` breakpoint, 600px) the dialog fills the
+	 * screen: a floating panel would leave a thin strip of board around a
+	 * cramped form.
+	 */
+	const theme = useTheme();
+	const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
+
 	/*
 	 * Title
 	 * ─────────────────────────────────────────────────────────────────────
@@ -262,10 +272,15 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 			onClose={onClose}
 			aria-labelledby={titleId}
 			maxWidth={false}
-			slotProps={{ paper: { sx: { width: 1080, maxWidth: '92vw' } } }}
+			fullScreen={fullScreen}
+			slotProps={{
+				paper: {
+					sx: fullScreen ? { borderRadius: 0, border: 'none' } : { width: 1080, maxWidth: '92vw' },
+				},
+			}}
 		>
 			{/* Header — click-to-edit title + close button. */}
-			<Box sx={{ px: 4, pt: 3.5, pb: 2.5 }}>
+			<Box sx={{ px: { xs: 2.5, sm: 4 }, pt: { xs: 2.5, sm: 3.5 }, pb: 2.5 }}>
 				<Stack direction="row" alignItems="flex-start" spacing={2}>
 					<Box sx={{ flexGrow: 1, minWidth: 0 }}>
 						<Box id={titleId}>
@@ -286,7 +301,10 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 										},
 									}}
 									sx={{
-										'& .MuiOutlinedInput-root': { fontSize: '1.75rem', fontWeight: 700 },
+										'& .MuiOutlinedInput-root': {
+											fontSize: { xs: '1.375rem', sm: '1.75rem' },
+											fontWeight: 700,
+										},
 									}}
 								/>
 							) : (
@@ -308,8 +326,9 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 										font: 'inherit',
 										background: 'none',
 										border: 0,
-										fontSize: '1.75rem',
+										fontSize: { xs: '1.375rem', sm: '1.75rem' },
 										fontWeight: 700,
+										overflowWrap: 'anywhere',
 										color: 'text.primary',
 										cursor: 'pointer',
 										borderRadius: 1,
@@ -348,7 +367,7 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 				</Stack>
 			</Box>
 
-			<Box sx={{ px: 4, pb: 4 }}>
+			<Box sx={{ px: { xs: 2.5, sm: 4 }, pb: 4 }}>
 				<Stack spacing={3}>
 					{/* Priority — left as the existing dropdown control (unchanged). */}
 					<FormControl size="small" fullWidth>

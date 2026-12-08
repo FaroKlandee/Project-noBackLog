@@ -637,7 +637,7 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 - [x] User authentication: email-and-password accounts (ASP.NET Identity, cookie session), sign-in and create-account pages, an account menu with sign-out, and boards owned by their creator
 - [ ] AI command processing
 - [ ] Deployment to production
-- [ ] Mobile responsiveness optimization
+- [x] Mobile responsiveness optimization: the boards page has side padding, a board has a back arrow to the boards list and its name stays on one line, the board fits under a phone's address bar (`100dvh`), and the card dialog fills the screen below 600px. Time-entry rows wrap instead of squeezing the times onto four lines. Found on the way: every dialog was cut off when taller than the screen, because the theme's `overflow: hidden` overrode MUI's `overflowY: auto`
 - [ ] Real-time updates
 
 ---

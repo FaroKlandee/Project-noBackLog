@@ -14,7 +14,7 @@
  */
 
 import { screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithTheme } from '../../../test/render';
 import CardEditDialog from './CardEditDialog';
 
@@ -349,6 +349,41 @@ describe('CardEditDialog', () => {
 			renderDialog();
 
 			expect(screen.getByText('Time tracking for card 1')).toBeInTheDocument();
+		});
+	});
+
+	describe('screen size', () => {
+		/*
+		 * jsdom has no `matchMedia`, so `useMediaQuery` reports a wide screen.
+		 * Stub it to say every query matches, as `max-width: 599.95px` does on
+		 * a phone.
+		 */
+		function stubPhoneScreen() {
+			vi.stubGlobal('matchMedia', (query) => ({
+				matches: true,
+				media: query,
+				addEventListener: () => {},
+				removeEventListener: () => {},
+				addListener: () => {},
+				removeListener: () => {},
+			}));
+		}
+
+		afterEach(() => vi.unstubAllGlobals());
+
+		it('floats as a panel on a wide screen', () => {
+			renderDialog();
+
+			const paper = screen.getByRole('dialog', { name: 'Fix login' });
+			expect(paper).not.toHaveClass('MuiDialog-paperFullScreen');
+		});
+
+		it('fills the screen on a phone', async () => {
+			stubPhoneScreen();
+			renderDialog();
+
+			const paper = screen.getByRole('dialog', { name: 'Fix login' });
+			await waitFor(() => expect(paper).toHaveClass('MuiDialog-paperFullScreen'));
 		});
 	});
 });

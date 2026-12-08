@@ -163,6 +163,16 @@ describe('BoardDetailPage', () => {
 			expect(requestedBoardIds).toEqual(['7']);
 		});
 
+		it('heads the page with the board name and a link back to all boards', async () => {
+			await renderLoaded({});
+
+			expect(screen.getByRole('heading', { level: 1, name: 'Roadmap' })).toBeInTheDocument();
+			expect(screen.getByRole('link', { name: 'Back to boards' })).toHaveAttribute(
+				'href',
+				'/boards'
+			);
+		});
+
 		it('keeps the columns usable when only the board name fails, and retries it', async () => {
 			let calls = 0;
 			const { user } = await renderLoaded({

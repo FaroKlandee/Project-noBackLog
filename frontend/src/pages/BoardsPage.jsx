@@ -22,8 +22,8 @@ import { Boards } from '../features/boards/index.js';
 /**
  * BoardsPage component.
  *
- * Thin page wrapper: a header with the page title and the account menu,
- * then the `Boards` feature component, where all data-fetching and
+ * Thin page wrapper: a padded `<main>` with a header (page title and the
+ * account menu), then the `Boards` feature component, where all data-fetching and
  * presentation logic lives.
  *
  * @component
@@ -31,7 +31,14 @@ import { Boards } from '../features/boards/index.js';
  */
 export default function BoardsPage() {
 	return (
-		<>
+		/*
+		 * Side padding so the header and cards don't touch the screen edge on
+		 * a phone; capped and centred on wide screens, like the settings page.
+		 */
+		<Box
+			component="main"
+			sx={{ maxWidth: 1280, mx: 'auto', px: { xs: 2, sm: 3 }, py: { xs: 2, sm: 3 } }}
+		>
 			<Box
 				component="header"
 				sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}
@@ -42,6 +49,6 @@ export default function BoardsPage() {
 				<AccountMenu />
 			</Box>
 			<Boards />
-		</>
+		</Box>
 	);
 }

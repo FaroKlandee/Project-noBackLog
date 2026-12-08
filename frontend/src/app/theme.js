@@ -152,7 +152,12 @@ const theme = createTheme({
 					border: `1px solid ${theme.palette.dialog.border}`,
 					borderRadius: 16,
 					boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.6)',
-					overflow: 'hidden',
+					/*
+					 * Only the x axis: MUI's own `overflowY: auto` must survive, or a
+					 * dialog taller than the screen (a long description, many time
+					 * entries, a phone in landscape) is cut off with no way to scroll.
+					 */
+					overflowX: 'hidden',
 				}),
 			},
 		},

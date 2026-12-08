@@ -112,7 +112,7 @@ export default function TimeLogSection({ cardId }) {
 					Time tracking
 				</FieldLabel>
 				{maxEntries != null && (
-					<Typography variant="caption" sx={{ color: 'text.secondary' }}>
+					<Typography variant="caption" sx={{ color: 'text.secondary', textAlign: 'right' }}>
 						{logs.length}/{maxEntries} entries · Total{' '}
 						<Box component="span" sx={{ color: 'text.primary', fontWeight: 700 }}>
 							{formatDuration(totalMs)}
@@ -157,14 +157,28 @@ export default function TimeLogSection({ cardId }) {
 								);
 							}
 							return (
+								/*
+								 * On a phone the start–finish text takes a line of its own and
+								 * the duration and buttons wrap below it; squeezed into one row
+								 * the text broke over four lines. `useFlexGap` keeps the spacing
+								 * right when the row wraps.
+								 */
 								<Stack
 									key={log.id}
 									direction="row"
 									alignItems="center"
 									spacing={1.5}
-									sx={{ minHeight: 36 }}
+									useFlexGap
+									sx={{ minHeight: 36, flexWrap: 'wrap', rowGap: 0.5 }}
 								>
-									<Typography variant="body2" sx={{ color: 'text.secondary', flexGrow: 1 }}>
+									<Typography
+										variant="body2"
+										sx={{
+											color: 'text.secondary',
+											flexGrow: 1,
+											flexBasis: { xs: '100%', sm: 0 },
+										}}
+									>
 										{formatClock(log.startTime)}
 										{isRunning ? ' – running' : ` – ${formatTime(log.endTime)}`}
 									</Typography>
@@ -225,7 +239,13 @@ export default function TimeLogSection({ cardId }) {
 						})}
 
 						{!running && (
-							<Stack direction="row" alignItems="center" spacing={1.5} sx={{ pt: 0.5 }}>
+							<Stack
+								direction="row"
+								alignItems="center"
+								spacing={1.5}
+								useFlexGap
+								sx={{ pt: 0.5, flexWrap: 'wrap' }}
+							>
 								<Button
 									size="small"
 									variant="contained"

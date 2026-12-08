@@ -17,7 +17,8 @@
 
 import { move } from '@dnd-kit/helpers';
 import { DragDropProvider, DragOverlay } from '@dnd-kit/react';
-import { Box, Skeleton, Typography } from '@mui/material';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import { Box, IconButton, Skeleton, Tooltip, Typography } from '@mui/material';
 import { useCallback, useEffect, useRef } from 'react';
 /*
  * Imports
@@ -35,10 +36,12 @@ import { useCallback, useEffect, useRef } from 'react';
  * Box             – MUI layout wrapper.
  * Skeleton        – MUI placeholder for the board name while it loads.
  * Typography      – MUI text component; renders the board name in the header.
+ * IconButton, Tooltip, ArrowBackIcon, RouterLink – the header's "back to
+ *                   boards" link; a phone has no other way back to the list.
  * DragDropProvider– @dnd-kit/react context provider; enables drag-and-drop.
  * move            – @dnd-kit/helpers utility; reorders an array given a drag event.
  */
-import { useParams, useSearchParams } from 'react-router';
+import { Link as RouterLink, useParams, useSearchParams } from 'react-router';
 import { AccountMenu } from '../features/auth/index.js';
 import { useBoardDetails } from '../features/boards';
 import { CardEditDialog, CardPreview, generateRank, useBoardCards } from '../features/cards';
@@ -645,7 +648,14 @@ export default function BoardDetailPage() {
 			 */}
 			<Box
 				sx={{
+					/*
+					 * 100dvh, not 100vh: on a phone 100vh is the height with the
+					 * address bar hidden, so the bottom of every column would sit
+					 * under the browser's own toolbar. The 100vh line is the fallback
+					 * for browsers without dynamic viewport units.
+					 */
 					height: '100vh',
+					'@supports (height: 100dvh)': { height: '100dvh' },
 					bgcolor: 'background.default',
 					backgroundImage:
 						'radial-gradient(ellipse at 85% 20%, rgba(109,40,217,0.35) 0%, transparent 55%)',
@@ -659,15 +669,28 @@ export default function BoardDetailPage() {
 				 * bottom border that separates it from the list columns area.
 				 */}
 				<Box
+					component="header"
 					sx={(theme) => ({
 						bgcolor: 'background.default',
-						px: 3,
+						px: { xs: 1, sm: 3 },
 						py: 1.5,
 						display: 'flex',
 						alignItems: 'center',
+						gap: { xs: 0.5, sm: 1 },
 						borderBottom: `1px solid ${theme.palette.badge.bg}`,
 					})}
 				>
+					<Tooltip title="All boards">
+						<IconButton
+							component={RouterLink}
+							to="/boards"
+							aria-label="Back to boards"
+							size="small"
+							sx={{ color: 'text.secondary', ml: { sm: -1 } }}
+						>
+							<ArrowBackIcon />
+						</IconButton>
+					</Tooltip>
 					{loadingBoard ? (
 						<Skeleton aria-label="Loading board…" width={200} sx={{ fontSize: '1.25rem' }} />
 					) : errorBoard ? (
@@ -679,17 +702,24 @@ export default function BoardDetailPage() {
 						/>
 					) : (
 						<Typography
+							component="h1"
 							sx={{
 								fontWeight: 700,
 								color: 'text.primary',
-								fontSize: '1.25rem',
+								fontSize: { xs: '1.0625rem', sm: '1.25rem' },
+								minWidth: 0,
+								/* One line on every screen; the full name is in the title attribute. */
+								overflow: 'hidden',
+								textOverflow: 'ellipsis',
+								whiteSpace: 'nowrap',
 							}}
+							title={board.name}
 						>
 							{board.name}
 						</Typography>
 					)}
 					{/* Pushed to the right edge of the header bar. */}
-					<Box sx={{ ml: 'auto', pl: 2 }}>
+					<Box sx={{ ml: 'auto', pl: { xs: 1, sm: 2 }, flexShrink: 0 }}>
 						<AccountMenu />
 					</Box>
 				</Box>
@@ -701,7 +731,7 @@ export default function BoardDetailPage() {
 				 */}
 				<Box
 					sx={{
-						px: 3,
+						px: { xs: 1.5, sm: 3 },
 						py: 2,
 						flex: 1,
 						minHeight: 0,
