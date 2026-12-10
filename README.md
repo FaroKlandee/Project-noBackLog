@@ -654,6 +654,7 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 - [x] Remove the "(Shift+↵)" hint from the add-card form's Add button: it now just says "Add" and fits on one line. Shift+Enter still submits the form
 - [x] Subtasks: a checklist on each card, with a progress percentage. Add with Enter, tick, rename and delete in the card dialog; the board shows each card's count, a thin bar and the percentage, which turns green when every subtask is done
 - [ ] Reorder a card's subtasks by dragging (they keep the order they were added in)
+- [ ] Escape cancels card creation in the add-card form
 
 ### Next release
 - [ ] Optional Postgres Testcontainers run to verify `Position` ordering under the real collation
