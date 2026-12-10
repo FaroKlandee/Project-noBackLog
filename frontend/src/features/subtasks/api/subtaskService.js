@@ -60,4 +60,18 @@ async function deleteSubtask(id) {
 	return await api.delete(`/api/subtasks/${id}`);
 }
 
-export { createSubtask, deleteSubtask, getSubtasksByCard, updateSubtask };
+/**
+ * Put a card's subtasks in a new order.
+ *
+ * Calls `PATCH /api/cards/:cardId/subtasks/reorder` with every one of the
+ * card's subtask IDs in their new order (409 if the list is stale).
+ *
+ * @param {number} cardId
+ * @param {number[]} orderedIds
+ * @returns {Promise<Object>} `{ data: Subtask[] }`, in the new order.
+ */
+async function reorderSubtasks(cardId, orderedIds) {
+	return await api.patch(`/api/cards/${cardId}/subtasks/reorder`, orderedIds);
+}
+
+export { createSubtask, deleteSubtask, getSubtasksByCard, reorderSubtasks, updateSubtask };

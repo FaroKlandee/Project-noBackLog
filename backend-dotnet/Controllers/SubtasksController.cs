@@ -71,4 +71,35 @@ public class SubtasksController : ControllerBase
 
         return Ok(new { success = true, message = "Subtask successfully deleted." });
     }
+
+    /*
+     * PATCH /api/cards/{cardId}/subtasks/reorder
+     *
+     * Body: every one of the card's subtask IDs, in their new order. Returns the
+     * subtasks in that order. Routed under /api/cards like the card rebalance
+     * under /api/lists, because the order belongs to the card.
+     */
+    [HttpPatch("~/api/cards/{cardId:int}/subtasks/reorder")]
+    public async Task<IActionResult> Reorder(int cardId, [FromBody] int[] orderedSubtaskIds)
+    {
+        if (orderedSubtaskIds is null || orderedSubtaskIds.Length == 0)
+            return BadRequest(new { success = false, message = "Reorder payload cannot be empty." });
+
+        if (orderedSubtaskIds.Distinct().Count() != orderedSubtaskIds.Length)
+            return BadRequest(new { success = false, message = "Reorder payload contains duplicate subtask IDs." });
+
+        try
+        {
+            var subtasks = await _subtaskService.ReorderSubtasksAsync(cardId, orderedSubtaskIds);
+            return Ok(new { success = true, message = "Subtasks successfully reordered.", data = subtasks });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { success = false, message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { success = false, message = ex.Message });
+        }
+    }
 }

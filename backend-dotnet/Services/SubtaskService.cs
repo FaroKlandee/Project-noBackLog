@@ -78,6 +78,40 @@ public class SubtaskService : ISubtaskService
         return true;
     }
 
+    /*
+     * Rewrites a card's subtask positions to 0..n-1 in the given order and
+     * returns them in it. The IDs must be exactly the card's subtasks: one
+     * missing or from elsewhere means the client's list is stale, so nothing
+     * is changed (InvalidOperationException, a 409 at the controller).
+     */
+    public async Task<IEnumerable<Subtask>> ReorderSubtasksAsync(int cardId, IReadOnlyList<int> orderedSubtaskIds)
+    {
+        var cardExists = await _context.Cards.AnyAsync(c => c.Id == cardId);
+        if (!cardExists)
+            throw new KeyNotFoundException($"Card with ID {cardId} not found.");
+
+        var subtasks = await _context.Subtasks
+            .Where(s => s.CardId == cardId)
+            .ToDictionaryAsync(s => s.Id);
+
+        if (subtasks.Count != orderedSubtaskIds.Count || !orderedSubtaskIds.All(subtasks.ContainsKey))
+            throw new InvalidOperationException(
+                "The order must list every subtask of the card exactly once. Reload the card and try again.");
+
+        var now = DateTime.UtcNow;
+        for (var i = 0; i < orderedSubtaskIds.Count; i++)
+        {
+            var subtask = subtasks[orderedSubtaskIds[i]];
+            if (subtask.Position == i) continue;
+            subtask.Position = i;
+            subtask.UpdatedAt = now;
+        }
+
+        await _context.SaveChangesAsync();
+
+        return orderedSubtaskIds.Select(id => subtasks[id]).ToList();
+    }
+
     /* Done and total counts for each of the given cards that has any subtasks. */
     public async Task<IReadOnlyDictionary<int, SubtaskProgress>> GetProgressAsync(IEnumerable<int> cardIds)
     {

@@ -268,6 +268,30 @@ describe('CardEditDialog', () => {
 			expect(screen.getByText('Enter to save, Ctrl+Enter for a new line')).toBeInTheDocument();
 		});
 
+		it('lets go of focus once an Enter save goes through', async () => {
+			const save = deferred();
+			const onSave = vi.fn(() => save.promise);
+			const { user } = renderDialog({ onSave });
+
+			await user.type(field(), '!{Enter}');
+			/* Still focused while the save is in flight. */
+			expect(field()).toHaveFocus();
+
+			save.resolve();
+			await waitFor(() => expect(field()).not.toHaveFocus());
+		});
+
+		it('keeps focus and shows the error when an Enter save fails', async () => {
+			const onSave = vi.fn().mockRejectedValue(new Error('HTTP error: 500 Internal Server Error'));
+			const { user } = renderDialog({ onSave });
+
+			await user.type(field(), '!{Enter}');
+
+			expect(await screen.findByRole('alert')).toHaveTextContent('500');
+			expect(field()).toHaveFocus();
+			expect(field()).toHaveValue('Old notes!');
+		});
+
 		it('does nothing on Enter when there is nothing to save', async () => {
 			const { user, onSave } = renderDialog();
 

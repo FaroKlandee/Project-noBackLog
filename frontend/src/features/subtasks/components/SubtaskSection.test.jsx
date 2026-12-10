@@ -1,9 +1,14 @@
 /**
  * @fileoverview Tests for `SubtaskSection` and `SubtaskProgress`, against an
  * MSW stand-in for the backend (see src/test/server.js).
+ *
+ * jsdom has no layout, so dnd-kit can't run a real drag here (the Playwright
+ * spec e2e/subtask-drag.spec.js does). As in the BoardDetailPage tests, the
+ * real DragDropProvider renders but its handlers are captured, and drags are
+ * played by calling them with events shaped like dnd-kit's.
  */
 
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { apiUrl } from '../../../test/apiUrl';
@@ -13,6 +18,38 @@ import SubtaskProgress, { percentDone } from './SubtaskProgress';
 import SubtaskSection from './SubtaskSection';
 
 const CARD_ID = 5;
+
+const dnd = vi.hoisted(() => ({ handlers: null }));
+
+vi.mock('@dnd-kit/react', async (importOriginal) => {
+	const actual = await importOriginal();
+	return {
+		...actual,
+		DragDropProvider: (props) => {
+			dnd.handlers = props;
+			return <actual.DragDropProvider {...props} />;
+		},
+	};
+});
+
+function fire(name, event) {
+	act(() => dnd.handlers[name](event));
+}
+
+/** Titles in the order shown. */
+function shownOrder() {
+	return screen
+		.getAllByRole('checkbox')
+		.map((box) => box.getAttribute('aria-label').replace('Done: ', ''));
+}
+
+/** Hover subtask 1 over subtask 2, projected into index 1 the way dnd-kit reports it. */
+function dragFirstOverSecond() {
+	fire('onDragStart');
+	fire('onDragOver', { operation: { source: { id: 1, index: 1 }, target: { id: 2 } } });
+}
+
+const drop = { canceled: false, operation: { source: { id: 1 }, target: { id: 2 } } };
 
 function subtask(id, title, isDone = false) {
 	return { id, cardId: CARD_ID, title, isDone, position: id };
@@ -298,6 +335,97 @@ describe('SubtaskSection', () => {
 			expect(screen.queryByRole('checkbox', { name: 'Done: Draft' })).not.toBeInTheDocument()
 		);
 		expect(onProgressChange).toHaveBeenLastCalledWith({ done: 0, total: 1 });
+	});
+
+	describe('reordering by drag', () => {
+		const THREE = [subtask(1, 'A'), subtask(2, 'B'), subtask(3, 'C')];
+
+		it('gives each subtask a grip to drag it by', async () => {
+			await renderSection(THREE);
+
+			/* dnd-kit adds its attributes in an effect after the first render. */
+			await waitFor(() =>
+				expect(screen.getByRole('button', { name: 'Reorder subtask: A' })).toHaveAttribute(
+					'aria-roledescription',
+					'draggable'
+				)
+			);
+		});
+
+		it('moves a subtask live while hovering, then saves the order on drop', async () => {
+			await renderSection(THREE);
+			let body;
+			server.use(
+				http.patch(apiUrl(`/api/cards/${CARD_ID}/subtasks/reorder`), async ({ request }) => {
+					body = await request.json();
+					return HttpResponse.json({ data: [subtask(2, 'B'), subtask(1, 'A'), subtask(3, 'C')] });
+				})
+			);
+
+			dragFirstOverSecond();
+			expect(shownOrder()).toEqual(['B', 'A', 'C']);
+			fire('onDragEnd', drop);
+
+			await waitFor(() => expect(body).toEqual([2, 1, 3]));
+			expect(shownOrder()).toEqual(['B', 'A', 'C']);
+		});
+
+		it('puts the order back and shows the error when the save fails', async () => {
+			await renderSection(THREE);
+			server.use(http.patch(apiUrl(`/api/cards/${CARD_ID}/subtasks/reorder`), () => serverError()));
+
+			dragFirstOverSecond();
+			fire('onDragEnd', drop);
+
+			expect(await screen.findByRole('alert')).toHaveTextContent('500');
+			expect(shownOrder()).toEqual(['A', 'B', 'C']);
+		});
+
+		/* No reorder handler is declared, so any request would fail the test. */
+		it('puts the order back without saving when the drag is cancelled', async () => {
+			await renderSection(THREE);
+
+			dragFirstOverSecond();
+			fire('onDragEnd', { ...drop, canceled: true });
+
+			expect(shownOrder()).toEqual(['A', 'B', 'C']);
+		});
+
+		it('saves nothing when a subtask is dropped where it started', async () => {
+			await renderSection(THREE);
+
+			fire('onDragStart');
+			fire('onDragEnd', drop);
+
+			expect(shownOrder()).toEqual(['A', 'B', 'C']);
+		});
+
+		/*
+		 * dnd-kit's keyboard sensor cancels on Escape in a capture listener and
+		 * marks the key handled; that Escape must not reach the dialog.
+		 */
+		it('keeps a handled Escape from reaching the dialog, but lets others through', async () => {
+			const outer = vi.fn();
+			server.use(http.get(apiUrl('/api/subtasks'), () => HttpResponse.json({ data: THREE })));
+			renderWithTheme(
+				<div onKeyDown={(e) => e.key === 'Escape' && outer()}>
+					<SubtaskSection cardId={CARD_ID} />
+				</div>
+			);
+			const grip = await screen.findByRole('button', { name: 'Reorder subtask: A' });
+
+			const handled = new KeyboardEvent('keydown', {
+				key: 'Escape',
+				bubbles: true,
+				cancelable: true,
+			});
+			handled.preventDefault();
+			fireEvent(grip, handled);
+			expect(outer).not.toHaveBeenCalled();
+
+			fireEvent.keyDown(grip, { key: 'Escape' });
+			expect(outer).toHaveBeenCalledOnce();
+		});
 	});
 
 	it('keeps a subtask and shows the error when deleting fails', async () => {

@@ -17,8 +17,8 @@
  *   - Description / Time Estimate — free-text fields where a Save button
  *     reveals itself once the draft differs from the saved value, so a
  *     stray blur mid-thought can't silently commit a half-typed edit.
- *     In the description, Enter saves too; Ctrl/Cmd+Enter or Shift+Enter
- *     adds a new line.
+ *     In the description, Enter saves too (and the field lets go of focus);
+ *     Ctrl/Cmd+Enter or Shift+Enter adds a new line.
  *   - Time tracking — delegated to TimeLogSection (features/timeLogs), which
  *     owns its own Start/Finish/Delete requests against /api/timelogs.
  *   - Subtasks — delegated to SubtaskSection (features/subtasks), which owns
@@ -243,13 +243,16 @@ export default function CardEditDialog({ open, card, onClose, onSave, onSubtaskP
 		}
 	}
 
+	/** @returns {Promise<boolean>} Whether the save went through. */
 	async function handleSaveDescription() {
 		setDescriptionSaving(true);
 		setDescriptionError(null);
 		try {
 			await onSave({ description });
+			return true;
 		} catch (err) {
 			setDescriptionError(err.message);
+			return false;
 		} finally {
 			setDescriptionSaving(false);
 		}
@@ -273,6 +276,9 @@ export default function CardEditDialog({ open, card, onClose, onSave, onSubtaskP
 	 * selection, and never past the length limit). Enter mid-composition (an
 	 * IME picking a character) is left alone.
 	 *
+	 * Once an Enter save goes through, the field lets go of focus, so the
+	 * edit reads as finished. A failed save keeps focus for a retry.
+	 *
 	 * @param {React.KeyboardEvent} e
 	 */
 	function handleDescriptionKeyDown(e) {
@@ -287,7 +293,10 @@ export default function CardEditDialog({ open, card, onClose, onSave, onSubtaskP
 			setDescription(next);
 			return;
 		}
-		if (isDescriptionDirty && !descriptionSaving) handleSaveDescription();
+		if (!isDescriptionDirty || descriptionSaving) return;
+		handleSaveDescription().then((saved) => {
+			if (saved) descriptionRef.current?.blur();
+		});
 	}
 
 	function handleDiscardDescription() {

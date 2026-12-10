@@ -34,6 +34,54 @@ public class SubtasksControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Reorder_ReturnsTheSubtasksInTheirNewOrder()
+    {
+        var card = _api.Db.AddCardWithParents();
+        var a = _api.Db.AddSubtask(card.Id, "A", position: 0);
+        var b = _api.Db.AddSubtask(card.Id, "B", position: 1);
+
+        var data = await ApiAssert.Success(
+            await _client.PatchAsJsonAsync($"/api/cards/{card.Id}/subtasks/reorder", new[] { b.Id, a.Id }));
+
+        Assert.Equal(["B", "A"], data.EnumerateArray().Select(s => s.GetProperty("title").GetString()));
+        Assert.Equal([0, 1], data.EnumerateArray().Select(s => s.GetProperty("position").GetInt32()));
+    }
+
+    [Theory]
+    [InlineData("[]", "Reorder payload cannot be empty.")]
+    [InlineData("[1,1]", "Reorder payload contains duplicate subtask IDs.")]
+    public async Task Reorder_EmptyOrDuplicatePayload_Returns400(string body, string expected)
+    {
+        var card = _api.Db.AddCardWithParents();
+
+        var response = await _client.PatchAsync(
+            $"/api/cards/{card.Id}/subtasks/reorder",
+            new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(expected, await ApiAssert.Failure(response, HttpStatusCode.BadRequest));
+    }
+
+    [Fact]
+    public async Task Reorder_StaleList_Returns409()
+    {
+        var card = _api.Db.AddCardWithParents();
+        var a = _api.Db.AddSubtask(card.Id, "A", position: 0);
+        _api.Db.AddSubtask(card.Id, "B", position: 1);
+
+        await ApiAssert.Failure(
+            await _client.PatchAsJsonAsync($"/api/cards/{card.Id}/subtasks/reorder", new[] { a.Id }),
+            HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Reorder_UnknownCard_Returns404()
+    {
+        await ApiAssert.Failure(
+            await _client.PatchAsJsonAsync("/api/cards/999/subtasks/reorder", new[] { 1 }),
+            HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task GetByCard_WithoutCardId_Returns400()
     {
         var message = await ApiAssert.Failure(await _client.GetAsync("/api/subtasks"), HttpStatusCode.BadRequest);

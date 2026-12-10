@@ -43,6 +43,47 @@ public class SubtaskServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Reorder_RewritesPositionsInTheGivenOrder()
+    {
+        var card = _db.AddCardWithParents();
+        var a = _db.AddSubtask(card.Id, "A", position: 0);
+        var b = _db.AddSubtask(card.Id, "B", position: 1);
+        var c = _db.AddSubtask(card.Id, "C", position: 2);
+
+        var reordered = await CreateService().ReorderSubtasksAsync(card.Id, [c.Id, a.Id, b.Id]);
+
+        Assert.Equal(["C", "A", "B"], reordered.Select(s => s.Title));
+        var stored = await CreateService().GetSubtasksAsync(card.Id);
+        Assert.Equal(["C", "A", "B"], stored.Select(s => s.Title));
+        Assert.Equal([0, 1, 2], stored.Select(s => s.Position));
+    }
+
+    [Fact]
+    public async Task Reorder_StaleOrForeignIds_ThrowAndChangeNothing()
+    {
+        var card = _db.AddCardWithParents();
+        var other = _db.AddCardWithParents();
+        var a = _db.AddSubtask(card.Id, "A", position: 0);
+        var b = _db.AddSubtask(card.Id, "B", position: 1);
+        var elsewhere = _db.AddSubtask(other.Id, "Elsewhere");
+        var service = CreateService();
+
+        /* One missing, then one from another card in its place. */
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ReorderSubtasksAsync(card.Id, [b.Id]));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.ReorderSubtasksAsync(card.Id, [b.Id, elsewhere.Id]));
+
+        var stored = await CreateService().GetSubtasksAsync(card.Id);
+        Assert.Equal(["A", "B"], stored.Select(s => s.Title));
+    }
+
+    [Fact]
+    public async Task Reorder_UnknownCard_Throws()
+    {
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => CreateService().ReorderSubtasksAsync(999, [1]));
+    }
+
+    [Fact]
     public async Task Create_UnknownCard_Throws()
     {
         await Assert.ThrowsAsync<KeyNotFoundException>(() => CreateService().CreateSubtaskAsync(999, "Orphan"));
