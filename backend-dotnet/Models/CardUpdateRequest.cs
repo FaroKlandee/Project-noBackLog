@@ -20,7 +20,7 @@ public class CardUpdateRequest
 {
     public int? ListId { get; set; }
 
-    [MaxLength(100, ErrorMessage = "Card title must be 100 characters or fewer.")]
+    [MaxLength(Card.TitleMaxLength, ErrorMessage = "Card title must be 2000 characters or fewer.")]
     public string? Title { get; set; }
 
     [MaxLength(2000, ErrorMessage = "Description must be 2000 characters or fewer.")]

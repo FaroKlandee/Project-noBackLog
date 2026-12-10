@@ -75,6 +75,31 @@ public class CardsControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Create_LongTitle_IsAcceptedUpToTheCap()
+    {
+        var list = _api.Db.AddList(_api.Db.AddBoard().Id);
+        var title = new string('x', Card.TitleMaxLength);
+
+        var data = await ApiAssert.Success(
+            await _client.PostAsJsonAsync("/api/cards", new { listId = list.Id, title, position = "m" }),
+            HttpStatusCode.Created);
+
+        Assert.Equal(title, data.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Create_TitleOverCap_Returns400Envelope()
+    {
+        var list = _api.Db.AddList(_api.Db.AddBoard().Id);
+
+        var (message, _) = await ApiAssert.ValidationFailure(
+            await _client.PostAsJsonAsync("/api/cards",
+                new { listId = list.Id, title = new string('x', Card.TitleMaxLength + 1), position = "m" }));
+
+        Assert.Equal("Card title must be 2000 characters or fewer.", message);
+    }
+
+    [Fact]
     public async Task Create_MissingListId_Returns400Envelope()
     {
         var message = await ApiAssert.Failure(
@@ -131,6 +156,29 @@ public class CardsControllerTests : IDisposable
 
         Assert.Equal("Keep me", data.GetProperty("title").GetString());
         Assert.Equal("Notes", data.GetProperty("description").GetString());
+    }
+
+    [Fact]
+    public async Task Update_TitleLongerThanTheOld100Limit_IsSaved()
+    {
+        var card = _api.Db.AddCardWithParents();
+        var title = new string('y', 500);
+
+        var data = await ApiAssert.Success(
+            await _client.PutAsJsonAsync($"/api/cards/{card.Id}", new { title }));
+
+        Assert.Equal(title, data.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Update_TitleOverCap_Returns400Envelope()
+    {
+        var card = _api.Db.AddCardWithParents();
+
+        var (message, _) = await ApiAssert.ValidationFailure(
+            await _client.PutAsJsonAsync($"/api/cards/{card.Id}", new { title = new string('y', Card.TitleMaxLength + 1) }));
+
+        Assert.Equal("Card title must be 2000 characters or fewer.", message);
     }
 
     [Fact]

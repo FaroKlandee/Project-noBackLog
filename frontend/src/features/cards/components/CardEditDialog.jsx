@@ -17,6 +17,8 @@
  *   - Description / Time Estimate — free-text fields where a Save button
  *     reveals itself once the draft differs from the saved value, so a
  *     stray blur mid-thought can't silently commit a half-typed edit.
+ *     In the description, Enter saves too; Ctrl/Cmd+Enter or Shift+Enter
+ *     adds a new line.
  *   - Time tracking — delegated to TimeLogSection (features/timeLogs), which
  *     owns its own Start/Finish/Delete requests against /api/timelogs.
  * The dialog only closes via the header's close button.
@@ -27,7 +29,7 @@
  *          └─ TimeLogSection (features/timeLogs)
  */
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import {
 	Alert,
@@ -42,6 +44,8 @@ import {
 	Stack,
 	TextField,
 	Typography,
+	useMediaQuery,
+	useTheme,
 } from '@mui/material';
 
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
@@ -50,9 +54,8 @@ import SubjectIcon from '@mui/icons-material/Subject';
 
 import FieldLabel from '../../../shared/components/FieldLabel';
 import { TimeLogSection } from '../../timeLogs';
-import { PRIORITIES } from '../constants';
+import { CARD_TITLE_MAX_LENGTH, PRIORITIES } from '../constants';
 
-const TITLE_MAX_LENGTH = 100;
 const DESCRIPTION_MAX_LENGTH = 2000;
 const TIME_ESTIMATE_MAX_LENGTH = 50;
 
@@ -72,6 +75,14 @@ const TIME_ESTIMATE_MAX_LENGTH = 50;
  * @returns {JSX.Element} The rendered dialog.
  */
 export default function CardEditDialog({ open, card, onClose, onSave }) {
+	/*
+	 * On a phone (below the `sm` breakpoint, 600px) the dialog fills the
+	 * screen: a floating panel would leave a thin strip of board around a
+	 * cramped form.
+	 */
+	const theme = useTheme();
+	const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
+
 	/*
 	 * Title
 	 * ─────────────────────────────────────────────────────────────────────
@@ -99,6 +110,9 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 	const [description, setDescription] = useState('');
 	const [descriptionSaving, setDescriptionSaving] = useState(false);
 	const [descriptionError, setDescriptionError] = useState(null);
+	/* Where the caret goes after Ctrl+Enter inserts a line break (see below). */
+	const descriptionRef = useRef(null);
+	const descriptionCaret = useRef(null);
 
 	const [timeEstimate, setTimeEstimate] = useState('');
 	const [timeEstimateSaving, setTimeEstimateSaving] = useState(false);
@@ -234,6 +248,41 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 		}
 	}
 
+	/*
+	 * Put the caret back after a Ctrl+Enter line break. Replacing the
+	 * controlled value would otherwise leave it at the end of the text.
+	 */
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs after each description change, which is when the caret needs putting back.
+	useLayoutEffect(() => {
+		if (descriptionCaret.current === null) return;
+		descriptionRef.current?.setSelectionRange(descriptionCaret.current, descriptionCaret.current);
+		descriptionCaret.current = null;
+	}, [description]);
+
+	/**
+	 * Enter saves the description; Ctrl/Cmd+Enter or Shift+Enter adds a new
+	 * line instead. Shift+Enter is left to the browser; Ctrl+Enter makes no
+	 * new line on its own, so it is inserted here at the caret (replacing any
+	 * selection, and never past the length limit). Enter mid-composition (an
+	 * IME picking a character) is left alone.
+	 *
+	 * @param {React.KeyboardEvent} e
+	 */
+	function handleDescriptionKeyDown(e) {
+		if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.shiftKey) return;
+		e.preventDefault();
+		if (e.ctrlKey || e.metaKey) {
+			/* The TextField puts onKeyDown on its wrapper, so read the textarea itself. */
+			const { selectionStart, selectionEnd, value } = descriptionRef.current;
+			const next = `${value.slice(0, selectionStart)}\n${value.slice(selectionEnd)}`;
+			if (next.length > DESCRIPTION_MAX_LENGTH) return;
+			descriptionCaret.current = selectionStart + 1;
+			setDescription(next);
+			return;
+		}
+		if (isDescriptionDirty && !descriptionSaving) handleSaveDescription();
+	}
+
 	function handleDiscardDescription() {
 		setDescription(card?.description ?? '');
 		setDescriptionError(null);
@@ -262,10 +311,15 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 			onClose={onClose}
 			aria-labelledby={titleId}
 			maxWidth={false}
-			slotProps={{ paper: { sx: { width: 1080, maxWidth: '92vw' } } }}
+			fullScreen={fullScreen}
+			slotProps={{
+				paper: {
+					sx: fullScreen ? { borderRadius: 0, border: 'none' } : { width: 1080, maxWidth: '92vw' },
+				},
+			}}
 		>
 			{/* Header — click-to-edit title + close button. */}
-			<Box sx={{ px: 4, pt: 3.5, pb: 2.5 }}>
+			<Box sx={{ px: { xs: 2.5, sm: 4 }, pt: { xs: 2.5, sm: 3.5 }, pb: 2.5 }}>
 				<Stack direction="row" alignItems="flex-start" spacing={2}>
 					<Box sx={{ flexGrow: 1, minWidth: 0 }}>
 						<Box id={titleId}>
@@ -273,8 +327,10 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 								<TextField
 									autoFocus
 									fullWidth
+									multiline
 									value={titleDraft}
-									onChange={(e) => setTitleDraft(e.target.value)}
+									/* Multiline only so long titles wrap; a pasted line break becomes a space. */
+									onChange={(e) => setTitleDraft(e.target.value.replace(/\r?\n/g, ' '))}
 									onKeyDown={handleTitleKeyDown}
 									onBlur={commitTitle}
 									onFocus={(e) => e.currentTarget.select()}
@@ -282,11 +338,14 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 									slotProps={{
 										htmlInput: {
 											'aria-label': 'Card title',
-											maxLength: TITLE_MAX_LENGTH,
+											maxLength: CARD_TITLE_MAX_LENGTH,
 										},
 									}}
 									sx={{
-										'& .MuiOutlinedInput-root': { fontSize: '1.75rem', fontWeight: 700 },
+										'& .MuiOutlinedInput-root': {
+											fontSize: { xs: '1.375rem', sm: '1.75rem' },
+											fontWeight: 700,
+										},
 									}}
 								/>
 							) : (
@@ -308,8 +367,9 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 										font: 'inherit',
 										background: 'none',
 										border: 0,
-										fontSize: '1.75rem',
+										fontSize: { xs: '1.375rem', sm: '1.75rem' },
 										fontWeight: 700,
+										overflowWrap: 'anywhere',
 										color: 'text.primary',
 										cursor: 'pointer',
 										borderRadius: 1,
@@ -348,7 +408,7 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 				</Stack>
 			</Box>
 
-			<Box sx={{ px: 4, pb: 4 }}>
+			<Box sx={{ px: { xs: 2.5, sm: 4 }, pb: 4 }}>
 				<Stack spacing={3}>
 					{/* Priority — left as the existing dropdown control (unchanged). */}
 					<FormControl size="small" fullWidth>
@@ -429,12 +489,19 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 							placeholder="Add a detailed description, acceptance criteria, or notes…"
 							value={description}
 							onChange={(e) => setDescription(e.target.value)}
+							onKeyDown={handleDescriptionKeyDown}
+							inputRef={descriptionRef}
 							error={!!descriptionError}
 							helperText={`${description.length}/${DESCRIPTION_MAX_LENGTH}`}
 							slotProps={{ htmlInput: { maxLength: DESCRIPTION_MAX_LENGTH } }}
 						/>
 						{isDescriptionDirty && (
-							<Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+							<Stack
+								direction="row"
+								spacing={1}
+								useFlexGap
+								sx={{ mt: 1, alignItems: 'center', flexWrap: 'wrap' }}
+							>
 								<Button
 									size="small"
 									variant="contained"
@@ -450,6 +517,9 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 								>
 									Discard
 								</Button>
+								<Typography variant="caption" sx={{ color: 'text.secondary' }}>
+									Enter to save, Ctrl+Enter for a new line
+								</Typography>
 							</Stack>
 						)}
 						{descriptionError && (

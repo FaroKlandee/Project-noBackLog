@@ -34,6 +34,8 @@ export default function FieldLabel({ icon, children, htmlFor }) {
 				fontWeight: 700,
 				letterSpacing: '0.05em',
 				lineHeight: 1.4,
+				/* Labels are short; keep one on one line when a narrow row squeezes it. */
+				whiteSpace: 'nowrap',
 			}}
 		>
 			{icon}

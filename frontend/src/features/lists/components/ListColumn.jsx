@@ -35,7 +35,7 @@
  * Cards — card list presenter, imported from the cards feature barrel so this
  *         file never reaches into the cards feature's internal folder structure.
  */
-import { Cards, DEFAULT_PRIORITY, PRIORITIES } from '../../cards';
+import { CARD_TITLE_MAX_LENGTH, Cards, DEFAULT_PRIORITY, PRIORITIES } from '../../cards';
 import { LIST_NAME_MAX_LENGTH } from '../constants';
 
 import AddIcon from '@mui/icons-material/Add';
@@ -450,15 +450,19 @@ export default function ListColumn({
 	 * newCardTitle   — controlled value for the card title text field.
 	 * newCardPriority — controlled value for the priority dropdown.
 	 * isSubmitting   — true while the createCard API call is in-flight;
-	 *                  disables the submit button to prevent double-submission.
+	 *                  marks the Add button busy (aria-disabled), and
+	 *                  handleCreateCard ignores a second submit meanwhile.
 	 * titleRef       — ref to the title TextField so focus can be restored
 	 *                  after a successful card creation.
+	 * addButtonRef   — ref to the Add button, which takes focus once a
+	 *                  priority is chosen from the dropdown.
 	 */
 	const [isAddingCard, setIsAddingCard] = useState(false);
 	const [newCardTitle, setNewCardTitle] = useState('');
 	const [newCardPriority, setNewCardPriority] = useState(DEFAULT_PRIORITY);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const titleRef = useRef(null);
+	const addButtonRef = useRef(null);
 
 	/*
 	 * Add-Card Form Handlers
@@ -468,16 +472,16 @@ export default function ListColumn({
 	/**
 	 * Submit the new card via the parent's create handler, reset the title
 	 * field, and restore focus to the title input so the user can immediately
-	 * add another card. Guards against empty titles. Sets isSubmitting to
-	 * disable the button during the in-flight request. On failure the typed
-	 * title and priority are kept so the card can be retried (the error itself
-	 * shows in the column's banner).
+	 * add another card. Guards against empty titles, and against a second
+	 * submit while one is in flight (isSubmitting marks the button busy). On
+	 * failure the typed title and priority are kept so the card can be retried
+	 * (the error itself shows in the column's banner).
 	 *
 	 * @async
 	 */
 	async function handleCreateCard() {
 		const trimmedTitle = newCardTitle.trim();
-		if (trimmedTitle === '') return;
+		if (trimmedTitle === '' || isSubmitting) return;
 		setIsSubmitting(true);
 		try {
 			if (!(await onCreateCard(list.id, { title: trimmedTitle, priority: newCardPriority })))
@@ -488,6 +492,23 @@ export default function ListColumn({
 		} finally {
 			setIsSubmitting(false);
 		}
+	}
+
+	/**
+	 * Move focus on to the Add button once a priority is chosen from the
+	 * dropdown, so a keyboard user can create a card with Enter alone:
+	 * Enter in the title → Enter to open and pick a priority → Enter on Add.
+	 *
+	 * MUI calls onClose with the event that closed the menu. Choosing an option
+	 * (Enter on it, or a click) arrives as a click on the option; Escape and a
+	 * click on the backdrop do not, and leave focus on the dropdown. The menu
+	 * hands focus back to the dropdown as it closes, so the move waits a tick.
+	 *
+	 * @param {React.SyntheticEvent} e - The event that closed the menu.
+	 */
+	function handlePriorityClose(e) {
+		if (!e?.currentTarget?.closest?.('[role="option"]')) return;
+		setTimeout(() => addButtonRef.current?.focus());
 	}
 
 	/**
@@ -831,7 +852,7 @@ export default function ListColumn({
 								size="small"
 								fullWidth
 								slotProps={{
-									htmlInput: { 'aria-label': 'Card title' },
+									htmlInput: { 'aria-label': 'Card title', maxLength: CARD_TITLE_MAX_LENGTH },
 									input: { sx: { fontSize: '0.9rem' } },
 								}}
 							/>
@@ -842,6 +863,7 @@ export default function ListColumn({
 									<Select
 										value={newCardPriority}
 										onChange={(e) => setNewCardPriority(e.target.value)}
+										onClose={handlePriorityClose}
 										inputProps={{ 'aria-label': 'Priority' }}
 										sx={{ fontSize: '0.9rem' }}
 									>
@@ -854,8 +876,15 @@ export default function ListColumn({
 								</FormControl>
 								<Box
 									component="button"
+									ref={addButtonRef}
 									onClick={handleCreateCard}
-									disabled={isSubmitting}
+									/*
+									 * aria-disabled, not disabled: a focused button that becomes
+									 * disabled loses focus to nowhere, and the form's onBlur
+									 * then closed the form mid-create. handleCreateCard ignores
+									 * clicks while busy instead.
+									 */
+									aria-disabled={isSubmitting}
 									sx={{
 										px: 2,
 										py: 0.75,
@@ -866,10 +895,10 @@ export default function ListColumn({
 										cursor: 'pointer',
 										fontWeight: 600,
 										fontSize: '0.875rem',
-										'&:disabled': { opacity: 0.5 },
+										'&[aria-disabled="true"]': { opacity: 0.5, cursor: 'default' },
 									}}
 								>
-									{isSubmitting ? '…' : 'Add (Shift+↵)'}
+									{isSubmitting ? '…' : 'Add'}
 								</Box>
 								<IconButton
 									size="small"

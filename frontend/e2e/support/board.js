@@ -50,6 +50,7 @@ const CARDS = [
  */
 export async function openBoard(page, { failWrites } = {}) {
 	const writes = [];
+	let nextCardId = 0;
 
 	await page.route(`${API}/api/**`, async (route) => {
 		const request = route.request();
@@ -69,6 +70,14 @@ export async function openBoard(page, { failWrites } = {}) {
 						headers: CORS_HEADERS,
 					})
 				: json(null);
+		}
+		/*
+		 * A new card, echoed back with an id. The short wait leaves the Add
+		 * button busy for a moment, as against the real API.
+		 */
+		if (request.method() === 'POST' && url.pathname.replace(/\/$/, '') === '/api/cards') {
+			await new Promise((resolve) => setTimeout(resolve, 150));
+			return json({ id: 100 + nextCardId++, ...request.postDataJSON() }, 201);
 		}
 		/* Signed in, so RequireAuth lets the board page render. */
 		if (url.pathname === '/api/auth/me') return json({ email: 'e2e@example.com' });

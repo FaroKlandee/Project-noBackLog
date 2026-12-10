@@ -43,7 +43,7 @@ export default function BoardCard({ board }) {
 			 */}
 			<CardActionArea component={Link} to={`/boards/${board.id}`}>
 				<CardContent>
-					<Typography gutterBottom variant="h5">
+					<Typography gutterBottom variant="h5" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
 						{board.name}
 					</Typography>
 				</CardContent>

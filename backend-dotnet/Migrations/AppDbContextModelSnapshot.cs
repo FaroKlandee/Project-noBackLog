@@ -300,8 +300,8 @@ namespace NoBacklog.Api.Migrations
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
                         .HasColumnName("title");
 
                     b.Property<DateTime>("UpdatedAt")

@@ -21,8 +21,15 @@ public class Card
     [Required(ErrorMessage = "Position is required.")]
     public string Position { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Longest card title accepted. Generous on purpose: titles are effectively
+    /// unlimited for people, and the cap only stops absurd payloads. Matches the
+    /// description's limit.
+    /// </summary>
+    public const int TitleMaxLength = 2000;
+
     [Required(ErrorMessage = "Card title is required.")]
-    [MaxLength(100, ErrorMessage = "Card title must be 100 characters or fewer.")]
+    [MaxLength(Card.TitleMaxLength, ErrorMessage = "Card title must be 2000 characters or fewer.")]
     public string Title { get; set; } = string.Empty;
 
     [MaxLength(2000, ErrorMessage = "Description must be 2000 characters or fewer.")]

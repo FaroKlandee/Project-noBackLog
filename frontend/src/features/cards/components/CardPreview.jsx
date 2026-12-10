@@ -27,7 +27,7 @@
 
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import { Box, Chip, ListItem, ListItemText } from '@mui/material';
-import { priorityChipSx } from '../constants';
+import { cardTitleSx, priorityChipSx } from '../constants';
 
 /**
  * CardPreview component.
@@ -73,7 +73,7 @@ export default function CardPreview({ card, nested = false }) {
 				<ListItemText
 					primary={card.title}
 					primaryTypographyProps={{
-						sx: { color: 'text.primary', fontWeight: 600, fontSize: '0.95rem' },
+						sx: cardTitleSx,
 					}}
 				/>
 				<MoreVertIcon fontSize="small" sx={{ color: 'secondary.main', ml: 1, flexShrink: 0 }} />

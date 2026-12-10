@@ -202,7 +202,7 @@ describe('ListColumn', () => {
 			expect(title).toHaveFocus();
 			expect(screen.getByRole('combobox', { name: 'Priority' })).toHaveTextContent('Medium');
 			await user.type(title, '  Ship it  ');
-			await user.click(screen.getByRole('button', { name: 'Add (Shift+↵)' }));
+			await user.click(screen.getByRole('button', { name: 'Add' }));
 
 			expect(onCreateCard).toHaveBeenCalledExactlyOnceWith(3, {
 				title: 'Ship it',
@@ -228,6 +228,48 @@ describe('ListColumn', () => {
 			});
 		});
 
+		/* Keyboard-only flow: Enter on the title, Enter to pick a priority, Enter on Add. */
+		it('creates a card with Enter alone, moving from title to priority to Add', async () => {
+			const { user, onCreateCard } = renderColumn();
+
+			const title = await openForm(user);
+			await user.type(title, 'Ship it{Enter}');
+			await user.keyboard('{Enter}');
+			await user.keyboard('{ArrowDown}{Enter}');
+
+			const add = screen.getByRole('button', { name: 'Add' });
+			await waitFor(() => expect(add).toHaveFocus());
+			expect(screen.getByRole('combobox', { name: 'Priority' })).toHaveTextContent('High');
+			expect(onCreateCard).not.toHaveBeenCalled();
+
+			await user.keyboard('{Enter}');
+
+			expect(onCreateCard).toHaveBeenCalledExactlyOnceWith(3, {
+				title: 'Ship it',
+				priority: 'High',
+			});
+			await waitFor(() => expect(title).toHaveFocus());
+		});
+
+		it('leaves focus on the priority when its menu is closed with Escape', async () => {
+			const { user } = renderColumn();
+
+			const title = await openForm(user);
+			await user.type(title, 'Ship it{Enter}');
+			await user.keyboard('{Enter}');
+			expect(screen.getByRole('listbox')).toBeInTheDocument();
+			await user.keyboard('{Escape}');
+
+			/*
+			 * A focus move to Add would be queued as the menu starts closing, so
+			 * it would have run by the time the menu has gone.
+			 */
+			await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+			const priority = screen.getByRole('combobox', { name: 'Priority' });
+			expect(priority).toHaveFocus();
+			expect(priority).toHaveTextContent('Medium');
+		});
+
 		/* L/M/H set the priority only from outside the title field, so typing them still works. */
 		it('sets the priority with L/M/H outside the title field', async () => {
 			const { user, onCreateCard } = renderColumn();
@@ -251,7 +293,7 @@ describe('ListColumn', () => {
 			await user.type(title, 'Ship it');
 			await user.click(screen.getByRole('combobox', { name: 'Priority' }));
 			await user.click(screen.getByRole('option', { name: 'High' }));
-			await user.click(screen.getByRole('button', { name: 'Add (Shift+↵)' }));
+			await user.click(screen.getByRole('button', { name: 'Add' }));
 
 			expect(onCreateCard).toHaveBeenCalledExactlyOnceWith(3, {
 				title: 'Ship it',
@@ -273,10 +315,13 @@ describe('ListColumn', () => {
 			await user.type(title, 'Ship it');
 			await user.click(screen.getByRole('combobox', { name: 'Priority' }));
 			await user.click(screen.getByRole('option', { name: 'High' }));
-			await user.click(screen.getByRole('button', { name: 'Add (Shift+↵)' }));
+			await user.click(screen.getByRole('button', { name: 'Add' }));
 
 			expect(onCreateCard).toHaveBeenCalledOnce();
-			expect(await screen.findByRole('button', { name: 'Add (Shift+↵)' })).toBeEnabled();
+			expect(await screen.findByRole('button', { name: 'Add' })).toHaveAttribute(
+				'aria-disabled',
+				'false'
+			);
 			expect(title).toHaveValue('Ship it');
 			expect(screen.getByRole('combobox', { name: 'Priority' })).toHaveTextContent('High');
 		});
@@ -286,22 +331,30 @@ describe('ListColumn', () => {
 
 			const title = await openForm(user);
 			await user.type(title, '   ');
-			await user.click(screen.getByRole('button', { name: 'Add (Shift+↵)' }));
+			await user.click(screen.getByRole('button', { name: 'Add' }));
 
 			expect(onCreateCard).not.toHaveBeenCalled();
 		});
 
-		it('disables the Add button while the card is being created', async () => {
+		it('marks the Add button busy while the card is being created', async () => {
 			const create = deferred();
-			const { user } = renderColumn({ onCreateCard: vi.fn(() => create.promise) });
+			const { user, onCreateCard } = renderColumn({ onCreateCard: vi.fn(() => create.promise) });
 
 			const title = await openForm(user);
 			await user.type(title, 'Ship it{Shift>}{Enter}{/Shift}');
-			expect(screen.getByRole('button', { name: '…' })).toBeDisabled();
+			const busy = screen.getByRole('button', { name: '…' });
+			expect(busy).toHaveAttribute('aria-disabled', 'true');
+			/* A second submit while busy is ignored. */
+			await user.click(busy);
+			await user.keyboard('{Shift>}{Enter}{/Shift}');
+			expect(onCreateCard).toHaveBeenCalledOnce();
 
 			create.resolve();
 
-			expect(await screen.findByRole('button', { name: 'Add (Shift+↵)' })).toBeEnabled();
+			expect(await screen.findByRole('button', { name: 'Add' })).toHaveAttribute(
+				'aria-disabled',
+				'false'
+			);
 		});
 
 		it('closes and resets on Cancel', async () => {
