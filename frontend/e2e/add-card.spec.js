@@ -4,7 +4,8 @@
  *
  * ListColumn.test.jsx covers the form's logic. This covers focus, which jsdom
  * gets wrong: a focused button that becomes disabled loses focus to nowhere in
- * a real browser, and that used to close the form mid-create.
+ * a real browser, and that used to close the form mid-create. Escape is here
+ * too, because the priority menu is a portal whose keys reach the form.
  */
 import { expect, test } from '@playwright/test';
 import { column, openBoard } from './support/board';
@@ -51,5 +52,27 @@ test.describe('adding a card', () => {
 			toDo.locator('[data-card-item]').filter({ hasText: 'Clicked card' })
 		).toBeVisible();
 		await expect(title).toBeFocused();
+	});
+
+	test('Escape closes the priority menu first, then cancels the form', async ({ page }) => {
+		await openBoard(page);
+		const toDo = column(page, 'To Do');
+		const openForm = toDo.getByRole('button', { name: 'Add card' });
+
+		await openForm.click();
+		const title = toDo.getByRole('textbox', { name: 'Card title' });
+		await title.fill('Never mind');
+		await page.keyboard.press('Enter');
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('listbox')).toBeVisible();
+
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('listbox')).toBeHidden();
+		await expect(title).toHaveValue('Never mind');
+
+		await page.keyboard.press('Escape');
+		await expect(title).toBeHidden();
+		await expect(openForm).toBeFocused();
+		await expect(toDo.locator('[data-card-item]').filter({ hasText: 'Never mind' })).toHaveCount(0);
 	});
 });
