@@ -42,6 +42,19 @@ describe('SubtaskProgress', () => {
 		expect(bar).toHaveAttribute('aria-valuenow', '40');
 	});
 
+	it('draws one rectangle per subtask, filled from the left for each one done', () => {
+		renderWithTheme(<SubtaskProgress done={2} total={5} />);
+
+		const segments = [...screen.getByRole('progressbar').children];
+		expect(segments.map((s) => s.dataset.filled)).toEqual([
+			'true',
+			'true',
+			'false',
+			'false',
+			'false',
+		]);
+	});
+
 	it('rounds to a whole percent and treats no subtasks as 0%', () => {
 		expect(percentDone(1, 3)).toBe(33);
 		expect(percentDone(2, 3)).toBe(67);

@@ -652,7 +652,7 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 - [x] Enter saves a card's description; Ctrl/Cmd+Enter or Shift+Enter adds a new line
 - [x] Card titles are no longer held to 100 characters: the cap is 2000, only to stop absurd payloads. The dialog's title editor wraps, and titles on the board stop after six lines with an ellipsis
 - [x] Remove the "(Shift+↵)" hint from the add-card form's Add button: it now just says "Add" and fits on one line. Shift+Enter still submits the form
-- [x] Subtasks: a checklist on each card, with a progress percentage. Add with Enter, tick, rename and delete in the card dialog; the board shows each card's count, a thin bar and the percentage, which turns green when every subtask is done
+- [x] Subtasks: a checklist on each card, with a progress percentage. Add with Enter, tick, rename and delete in the card dialog; the board shows each card's count, a row of rectangles (one per subtask, filled for each one done) and the percentage, which turn green when every subtask is done
 - [ ] Reorder a card's subtasks by dragging (they keep the order they were added in)
 - [ ] Escape cancels card creation in the add-card form
 

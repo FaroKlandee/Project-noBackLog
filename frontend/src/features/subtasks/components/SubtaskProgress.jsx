@@ -1,18 +1,25 @@
 /**
  * @file SubtaskProgress.jsx
- * @description How far through its checklist a card is: "2/5", a thin bar and
- * the percentage. Violet while in progress, green once every subtask is done.
+ * @description How far through its checklist a card is: "2/5", a row of
+ * rectangles (one per subtask, filled for each one done, from the left) and the
+ * percentage. Violet while in progress, green once every subtask is done.
  *
  * Used on the board's cards (CardItem, CardPreview) and at the top of the card
  * dialog's Subtasks section.
  */
 
-import { Box, LinearProgress, Stack, Typography } from '@mui/material';
+import { Box, Stack, Typography } from '@mui/material';
 
 import CheckBoxOutlinedIcon from '@mui/icons-material/CheckBoxOutlined';
 
 /* The theme's green (the Low priority text colour), for a finished checklist. */
 const COMPLETE_COLOR = '#34D399';
+
+/*
+ * Past this many subtasks the gaps between rectangles narrow, so the filled
+ * part still reads as a bar on a narrow board card rather than mostly gaps.
+ */
+const DENSE_SEGMENTS = 20;
 
 /**
  * @param {number} done
@@ -48,21 +55,39 @@ export default function SubtaskProgress({ done, total, showIcon = true }) {
 					{done}/{total}
 				</Typography>
 			</Stack>
-			<Box sx={{ flexGrow: 1, minWidth: 24 }}>
-				<LinearProgress
-					variant="determinate"
-					value={percent}
-					aria-label={`Subtasks: ${done} of ${total} done`}
-					sx={(theme) => ({
-						height: 4,
-						borderRadius: 2,
-						bgcolor: theme.palette.divider,
-						'& .MuiLinearProgress-bar': {
-							borderRadius: 2,
-							bgcolor: complete ? COMPLETE_COLOR : theme.palette.primary.main,
-						},
-					})}
-				/>
+			<Box
+				role="progressbar"
+				aria-label={`Subtasks: ${done} of ${total} done`}
+				aria-valuemin={0}
+				aria-valuemax={100}
+				aria-valuenow={percent}
+				sx={{
+					display: 'flex',
+					flexGrow: 1,
+					minWidth: 24,
+					gap: total > DENSE_SEGMENTS ? '1px' : '3px',
+				}}
+			>
+				{Array.from({ length: total }, (_, index) => (
+					<Box
+						// biome-ignore lint/suspicious/noArrayIndexKey: the segments are identical and only their count changes.
+						key={index}
+						data-filled={index < done}
+						sx={(theme) => ({
+							flex: 1,
+							minWidth: 0,
+							height: 6,
+							borderRadius: '1px',
+							bgcolor:
+								index < done
+									? complete
+										? COMPLETE_COLOR
+										: theme.palette.primary.main
+									: theme.palette.divider,
+							transition: 'background-color 150ms',
+						})}
+					/>
+				))}
 			</Box>
 			<Typography
 				variant="caption"
