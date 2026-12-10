@@ -2,10 +2,11 @@
  * @fileoverview useCardSubtasks — one card's checklist.
  *
  * Fetches a card's subtasks whenever `cardId` changes and exposes add /
- * toggle / rename / remove. Adding, renaming and removing wait for the server
- * (like useCardTimeLogs) and rethrow on failure so the section can show the
- * error. Ticking is optimistic, because a checkbox should answer at once: the
- * tick shows immediately and is put back if the server refuses.
+ * toggle / rename / remove / reorder. Adding, renaming and removing wait for
+ * the server (like useCardTimeLogs) and rethrow on failure so the section can
+ * show the error. Ticking and reordering are optimistic, because a checkbox or
+ * a drop should answer at once: the change shows immediately and is put back
+ * if the server refuses.
  *
  * Consumed by SubtaskSection (features/subtasks/components/SubtaskSection.jsx).
  */
@@ -16,6 +17,7 @@ import {
 	createSubtask,
 	deleteSubtask,
 	getSubtasksByCard,
+	reorderSubtasks,
 	updateSubtask,
 } from '../api/subtaskService';
 
@@ -31,6 +33,7 @@ import {
  *   toggle: (id: number) => Promise<void>,
  *   rename: (id: number, title: string) => Promise<void>,
  *   remove: (id: number) => Promise<void>,
+ *   reorder: (orderedIds: number[]) => Promise<void>,
  * }}
  *   isLoaded — true once this card's subtasks have arrived, so a caller can
  *              tell "no subtasks" from "not fetched yet".
@@ -110,5 +113,18 @@ export function useCardSubtasks(cardId) {
 		setSubtasks((prev) => prev.filter((subtask) => subtask.id !== id));
 	}
 
-	return { subtasks, isLoading, isLoaded, error, progress, add, toggle, rename, remove };
+	async function reorder(orderedIds) {
+		const previous = subtasks;
+		const byId = new Map(subtasks.map((subtask) => [subtask.id, subtask]));
+		setSubtasks(orderedIds.map((id) => byId.get(id)).filter(Boolean));
+		try {
+			const response = await reorderSubtasks(cardId, orderedIds);
+			setSubtasks(response.data);
+		} catch (err) {
+			setSubtasks(previous);
+			throw err;
+		}
+	}
+
+	return { subtasks, isLoading, isLoaded, error, progress, add, toggle, rename, remove, reorder };
 }

@@ -7,6 +7,9 @@
  *   - Click its title to rename it: Enter or leaving the field saves, Escape
  *     cancels (without closing the dialog). An emptied title is not saved.
  *   - Delete it with the bin button.
+ *   - Drag it by its grip to move it up or down the list. With the keyboard:
+ *     Space on the grip picks it up, the arrow keys move it, Space drops it
+ *     and Escape puts it back (without closing the dialog).
  *   - Type in "Add a subtask…" and press Enter to add one at the end; the
  *     field stays focused for the next. Escape clears a typed title.
  *
@@ -26,6 +29,11 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { SortableKeyboardPlugin } from '@dnd-kit/dom/sortable';
+import { move } from '@dnd-kit/helpers';
+import { DragDropProvider } from '@dnd-kit/react';
+import { useSortable } from '@dnd-kit/react/sortable';
+
 import {
 	Alert,
 	Box,
@@ -39,6 +47,7 @@ import {
 
 import ChecklistIcon from '@mui/icons-material/Checklist';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 
 import FieldLabel from '../../../shared/components/FieldLabel';
 import { useCardSubtasks } from '../hooks/useCardSubtasks';
@@ -54,10 +63,25 @@ export const SUBTASK_TITLE_MAX_LENGTH = 500;
  */
 const SUBTASK_LIST_MAX_HEIGHT = 240;
 
-/**
- * One checklist row: checkbox, title (click to rename) and delete button.
+/*
+ * dnd-kit's default plugins include OptimisticSortingPlugin, which moves DOM
+ * nodes itself during a drag. The list is reordered from React state instead
+ * (onDragOver below), as on the board, so only the keyboard plugin is kept.
  */
-function SubtaskRow({ subtask, disabled, onToggle, onRename, onRemove }) {
+const SORTABLE_PLUGINS = [SortableKeyboardPlugin];
+
+/**
+ * One checklist row: drag grip, checkbox, title (click to rename) and delete
+ * button. The grip is the drag handle, so pressing the title or the checkbox
+ * never starts a drag.
+ */
+function SubtaskRow({ subtask, index, disabled, onToggle, onRename, onRemove }) {
+	const { ref, handleRef, isDragSource } = useSortable({
+		id: subtask.id,
+		index,
+		plugins: SORTABLE_PLUGINS,
+	});
+
 	const [isEditing, setIsEditing] = useState(false);
 	const [draft, setDraft] = useState(subtask.title);
 	/* Set by Enter/Escape so the blur that follows doesn't save a second time. */
@@ -91,7 +115,32 @@ function SubtaskRow({ subtask, disabled, onToggle, onRename, onRemove }) {
 	}
 
 	return (
-		<Stack direction="row" alignItems="flex-start" spacing={0.5} sx={{ minHeight: 36 }}>
+		<Stack
+			ref={ref}
+			direction="row"
+			alignItems="flex-start"
+			spacing={0.5}
+			sx={(theme) => ({
+				minHeight: 36,
+				borderRadius: 1,
+				bgcolor: isDragSource ? theme.palette.action.selected : 'transparent',
+				boxShadow: isDragSource ? theme.shadows[4] : 'none',
+			})}
+		>
+			<IconButton
+				ref={handleRef}
+				size="small"
+				aria-label={`Reorder subtask: ${subtask.title}`}
+				sx={{
+					color: 'text.secondary',
+					mt: 0.25,
+					px: 0,
+					cursor: isDragSource ? 'grabbing' : 'grab',
+					touchAction: 'none',
+				}}
+			>
+				<DragIndicatorIcon fontSize="small" />
+			</IconButton>
 			<Checkbox
 				size="small"
 				checked={subtask.isDone}
@@ -177,8 +226,16 @@ function SubtaskRow({ subtask, disabled, onToggle, onRename, onRemove }) {
  * @returns {JSX.Element}
  */
 export default function SubtaskSection({ cardId, onProgressChange }) {
-	const { subtasks, isLoading, isLoaded, error, progress, add, toggle, rename, remove } =
+	const { subtasks, isLoading, isLoaded, error, progress, add, toggle, rename, remove, reorder } =
 		useCardSubtasks(cardId);
+
+	/*
+	 * The order shown while a drag is under way, or null when none is. It
+	 * starts as the saved order and follows the pointer (or arrow keys) on
+	 * every hover, then is saved on drop or dropped on cancel.
+	 */
+	const [dragOrder, setDragOrder] = useState(null);
+	const shown = dragOrder ?? subtasks;
 
 	const [newTitle, setNewTitle] = useState('');
 	/*
@@ -235,6 +292,25 @@ export default function SubtaskSection({ cardId, onProgressChange }) {
 		listRef.current.scrollTop = listRef.current.scrollHeight;
 	}, [subtasks.length]);
 
+	function handleDragEnd(event) {
+		const order = dragOrder;
+		setDragOrder(null);
+		if (event.canceled || !order) return;
+		const ids = order.map((subtask) => subtask.id);
+		if (ids.every((id, i) => id === subtasks[i]?.id)) return;
+		run(null, () => reorder(ids));
+	}
+
+	/*
+	 * Escape that ends a keyboard drag reaches the dialog too, which would
+	 * close. dnd-kit's keyboard sensor marks that key handled (preventDefault)
+	 * before React sees it, so a handled Escape stops here. The title and add
+	 * fields stop their own Escapes already.
+	 */
+	function handleSectionKeyDown(e) {
+		if (e.key === 'Escape' && e.defaultPrevented) e.stopPropagation();
+	}
+
 	async function handleAdd() {
 		const title = newTitle.trim();
 		if (title === '' || isAdding) return;
@@ -266,7 +342,7 @@ export default function SubtaskSection({ cardId, onProgressChange }) {
 	}
 
 	return (
-		<Box>
+		<Box onKeyDown={handleSectionKeyDown}>
 			<FieldLabel icon={<ChecklistIcon sx={{ fontSize: '1rem' }} />}>Subtasks</FieldLabel>
 
 			<Box
@@ -297,29 +373,36 @@ export default function SubtaskSection({ cardId, onProgressChange }) {
 						)}
 
 						{subtasks.length > 0 && (
-							<Stack
-								ref={listRef}
-								spacing={0.25}
-								component="section"
-								aria-label="Subtask list"
-								sx={{
-									maxHeight: SUBTASK_LIST_MAX_HEIGHT,
-									overflowY: 'auto',
-									overscrollBehavior: 'contain',
-									pr: 0.5,
-								}}
+							<DragDropProvider
+								onDragStart={() => setDragOrder(subtasks)}
+								onDragOver={(event) => setDragOrder((prev) => (prev ? move(prev, event) : prev))}
+								onDragEnd={handleDragEnd}
 							>
-								{subtasks.map((subtask) => (
-									<SubtaskRow
-										key={subtask.id}
-										subtask={subtask}
-										disabled={busyId === subtask.id}
-										onToggle={() => run(null, () => toggle(subtask.id))}
-										onRename={(title) => run(subtask.id, () => rename(subtask.id, title))}
-										onRemove={() => run(subtask.id, () => remove(subtask.id))}
-									/>
-								))}
-							</Stack>
+								<Stack
+									ref={listRef}
+									spacing={0.25}
+									component="section"
+									aria-label="Subtask list"
+									sx={{
+										maxHeight: SUBTASK_LIST_MAX_HEIGHT,
+										overflowY: 'auto',
+										overscrollBehavior: 'contain',
+										pr: 0.5,
+									}}
+								>
+									{shown.map((subtask, index) => (
+										<SubtaskRow
+											key={subtask.id}
+											subtask={subtask}
+											index={index}
+											disabled={busyId === subtask.id}
+											onToggle={() => run(null, () => toggle(subtask.id))}
+											onRename={(title) => run(subtask.id, () => rename(subtask.id, title))}
+											onRemove={() => run(subtask.id, () => remove(subtask.id))}
+										/>
+									))}
+								</Stack>
+							</DragDropProvider>
 						)}
 
 						<TextField

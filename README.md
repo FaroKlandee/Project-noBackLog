@@ -22,7 +22,7 @@ NoBacklog is a modern task management system that combines:
 ## Development Milestones
 
 ### Phase 1: Backend API Development (COMPLETE)
-**Status:** 31 endpoints operational across Board, List, Card, Subtask and TimeLog resources, including dedicated reorder endpoints for Lists and Cards and a card-rank rebalance endpoint.
+**Status:** 32 endpoints operational across Board, List, Card, Subtask and TimeLog resources, including dedicated reorder endpoints for Lists and Cards and a card-rank rebalance endpoint.
 
 **Achievement Summary:**
 - Built a production-ready 4-tier hierarchical REST API on ASP.NET Core
@@ -38,7 +38,7 @@ NoBacklog is a modern task management system that combines:
 2. **List API** - Column/status management (5 endpoints + reorder)
 3. **Card API** - Task/item management (5 endpoints + reposition + rebalance)
 4. **TimeLog API** - Time tracking functionality (5 CRUD endpoints + start/finish/running/settings)
-5. **Subtask API** - A checklist on each card (list, add, update, delete)
+5. **Subtask API** - A checklist on each card (list, add, update, delete, reorder)
 
 **Total Backend Deliverables:**
 - 5 EF Core entity models with relationships (`Board`, `List`, `Card`, `Subtask`, `TimeLog`)
@@ -214,7 +214,7 @@ Board (Dashboard/Workspace)
                     ├── Position: string  (rank-based ordering)
                     ├── Priority: enum[Low, Medium, High]
                     ├── TimeEstimate: string? (free text, max 50)
-                    ├── Subtasks[]  (Title max 500, IsDone, Position: int; deleted with the card)
+                    ├── Subtasks[]  (Title max 500, IsDone, Position: int, reorderable; deleted with the card)
                     └── TimeLogs[] ─┐
                                     │
                               TimeLog (Work Log Entry)
@@ -319,6 +319,7 @@ GET    /subtasks?cardId=xxx - A card's subtasks, in the order they were added (c
 POST   /subtasks            - Add a subtask to the end of a card's checklist (body: { cardId, title })
 PUT    /subtasks/:id        - Rename and/or tick a subtask (body: { title?, isDone? }; omitted = unchanged)
 DELETE /subtasks/:id        - Delete a subtask
+PATCH  /cards/:cardId/subtasks/reorder - Put a card's subtasks in a new order (body: every one of its subtask IDs, in order; 409 if one is missing or from another card)
 ```
 `GET /cards` carries each card's `subtaskProgress: { done, total }` for the board, only on cards that have subtasks.
 
@@ -653,7 +654,7 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 - [x] Card titles are no longer held to 100 characters: the cap is 2000, only to stop absurd payloads. The dialog's title editor wraps, and titles on the board stop after six lines with an ellipsis
 - [x] Remove the "(Shift+↵)" hint from the add-card form's Add button: it now just says "Add" and fits on one line. Shift+Enter still submits the form
 - [x] Subtasks: a checklist on each card, with a progress percentage. Add with Enter, tick, rename and delete in the card dialog; the board shows each card's count, a row of rectangles (one per subtask, filled for each one done) and the percentage, which turn green when every subtask is done
-- [ ] Reorder a card's subtasks by dragging (they keep the order they were added in)
+- [x] Reorder a card's subtasks by dragging each one by its grip, with the mouse, touch or keyboard (Space to pick up, arrows to move, Space to drop, Escape to cancel without closing the dialog)
 - [x] Escape cancels card creation in the add-card form and hands focus back to the column's "Add card" button. With the priority menu open, Escape closes just the menu first
 - [x] A long subtask list scrolls inside the card dialog (about six rows) instead of stretching it; the progress row and the add field stay in view, and the list scrolls to a newly added subtask
 - [x] After Enter saves a card's description, the field lets go of focus so the edit reads as finished. A failed save keeps focus for a retry

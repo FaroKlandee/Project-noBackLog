@@ -158,4 +158,44 @@ describe('useCardSubtasks', () => {
 		await act(() => expect(result.current.remove(2)).rejects.toThrow('500'));
 		expect(result.current.subtasks.map((s) => s.title)).toEqual(['B']);
 	});
+
+	it('shows a new order at once, then keeps the server’s copy', async () => {
+		const { result } = await loadWith([subtask(1, 'A'), subtask(2, 'B'), subtask(3, 'C')]);
+		let release;
+		let body;
+		server.use(
+			http.patch(apiUrl(`/api/cards/${CARD_ID}/subtasks/reorder`), async ({ request }) => {
+				body = await request.json();
+				await new Promise((resolve) => {
+					release = resolve;
+				});
+				return HttpResponse.json({ data: [subtask(3, 'C'), subtask(1, 'A'), subtask(2, 'B')] });
+			})
+		);
+
+		let pending;
+		act(() => {
+			pending = result.current.reorder([3, 1, 2]);
+		});
+		expect(result.current.subtasks.map((s) => s.title)).toEqual(['C', 'A', 'B']);
+
+		await waitFor(() => expect(release).toBeDefined());
+		release();
+		await act(() => pending);
+		expect(body).toEqual([3, 1, 2]);
+		expect(result.current.subtasks.map((s) => s.title)).toEqual(['C', 'A', 'B']);
+	});
+
+	it('puts the old order back and rethrows when a reorder fails', async () => {
+		const { result } = await loadWith([subtask(1, 'A'), subtask(2, 'B')]);
+		server.use(
+			http.patch(apiUrl(`/api/cards/${CARD_ID}/subtasks/reorder`), () =>
+				serverError(409, 'Conflict')
+			)
+		);
+
+		await act(() => expect(result.current.reorder([2, 1])).rejects.toThrow('409'));
+
+		expect(result.current.subtasks.map((s) => s.title)).toEqual(['A', 'B']);
+	});
 });

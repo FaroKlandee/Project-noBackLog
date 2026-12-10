@@ -37,6 +37,12 @@ const CARDS = [
 	{ id: 3, title: 'Card C', priority: 'Low', listId: 3, position: '00003000' },
 	{ id: 14, title: 'Card D', priority: 'Medium', listId: 4, position: '00001000' },
 ];
+/* Card A's checklist, for the subtask drag tests. */
+const SUBTASKS = [
+	{ id: 31, cardId: 11, title: 'First', isDone: false, position: 0 },
+	{ id: 32, cardId: 11, title: 'Second', isDone: false, position: 1 },
+	{ id: 33, cardId: 11, title: 'Third', isDone: false, position: 2 },
+];
 
 /**
  * Stub the API and open the board, waiting until its cards have rendered.
@@ -46,7 +52,8 @@ const CARDS = [
  * @param {number} [options.failWrites] - Status to answer every PATCH with,
  *   to exercise a drag's rollback. Writes succeed when it's omitted.
  * @returns {Promise<Array<{ path: string, body: any }>>} The PATCH requests
- *   received, appended to as they arrive.
+ *   received, appended to as they arrive. A subtask reorder is answered with
+ *   Card A's subtasks in the order sent, as the real API does.
  */
 export async function openBoard(page, { failWrites } = {}) {
 	const writes = [];
@@ -63,13 +70,20 @@ export async function openBoard(page, { failWrites } = {}) {
 		}
 		if (request.method() === 'PATCH') {
 			writes.push({ path: url.pathname, body: request.postDataJSON() });
-			return failWrites
-				? route.fulfill({
-						status: failWrites,
-						json: { success: false, message: 'Server said no' },
-						headers: CORS_HEADERS,
-					})
-				: json(null);
+			if (failWrites) {
+				return route.fulfill({
+					status: failWrites,
+					json: { success: false, message: 'Server said no' },
+					headers: CORS_HEADERS,
+				});
+			}
+			if (url.pathname.endsWith('/subtasks/reorder')) {
+				const order = request.postDataJSON();
+				return json(
+					order.map((id, position) => ({ ...SUBTASKS.find((s) => s.id === id), position }))
+				);
+			}
+			return json(null);
 		}
 		/*
 		 * A new card, echoed back with an id. The short wait leaves the Add
@@ -84,6 +98,10 @@ export async function openBoard(page, { failWrites } = {}) {
 		if (url.pathname === '/api/boards/7') return json(BOARD);
 		if (url.pathname === '/api/lists') return json(LISTS);
 		if (url.pathname === '/api/cards') return json(CARDS);
+		if (url.pathname === '/api/subtasks') {
+			const cardId = Number(url.searchParams.get('cardId'));
+			return json(SUBTASKS.filter((s) => s.cardId === cardId));
+		}
 		return route.fulfill({ status: 404, json: { success: false }, headers: CORS_HEADERS });
 	});
 

@@ -102,6 +102,9 @@ public class OwnershipTests : IDisposable
         Assert.Empty((await ApiAssert.Success(await _mine.GetAsync($"/api/subtasks?cardId={card}"))).EnumerateArray());
         await ApiAssert.Failure(await _mine.PutAsJsonAsync($"/api/subtasks/{subtask.Id}", new { isDone = true }), HttpStatusCode.NotFound);
         await ApiAssert.Failure(await _mine.DeleteAsync($"/api/subtasks/{subtask.Id}"), HttpStatusCode.NotFound);
+        await ApiAssert.Failure(
+            await _mine.PatchAsJsonAsync($"/api/cards/{card}/subtasks/reorder", new[] { subtask.Id }),
+            HttpStatusCode.NotFound);
 
         using var context = _api.Db.NewContext();
         var stored = context.Subtasks.Single();

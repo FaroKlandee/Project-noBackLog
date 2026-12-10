@@ -8,5 +8,6 @@ public interface ISubtaskService
     Task<Subtask> CreateSubtaskAsync(int cardId, string title);
     Task<Subtask?> UpdateSubtaskAsync(int id, SubtaskUpdateRequest request);
     Task<bool> DeleteSubtaskAsync(int id);
+    Task<IEnumerable<Subtask>> ReorderSubtasksAsync(int cardId, IReadOnlyList<int> orderedSubtaskIds);
     Task<IReadOnlyDictionary<int, SubtaskProgress>> GetProgressAsync(IEnumerable<int> cardIds);
 }
