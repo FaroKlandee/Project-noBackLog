@@ -393,7 +393,7 @@ Requests rejected by model validation before a controller runs (`[Required]`, `[
 **QA-Driven Development:** Leveraging ISTQB Foundation Level principles — positive/negative cases, boundary value analysis, equivalence partitioning, reference integrity testing.
 
 ### Backend (xUnit)
-`backend-tests/` holds an xUnit project with two layers: `Services/` exercises every service class directly (`BoardService`, `ListService`, `CardService`, `TimeLogService`), and `Controllers/` sends real HTTP requests through the whole API. No database server or Docker is needed:
+`backend-tests/` holds an xUnit project with two layers: `Services/` exercises every service class directly (`BoardService`, `ListService`, `CardService`, `TimeLogService`), and `Controllers/` sends real HTTP requests through the whole API. No database server or Docker is needed for these two layers (the optional Postgres run below does use Docker):
 
 ```bash
 dotnet test backend-tests
@@ -405,7 +405,7 @@ dotnet test backend-tests
 - **Controller tests:** `Infrastructure/ApiFactory.cs` hosts the real app (`Program.cs`: routing, `[ApiController]` model validation, JSON options, controllers, services) in memory with `WebApplicationFactory<Program>`, swapping Postgres for the test's SQLite database and overriding the time-tracking limits through configuration. Seeding and read-back go through the same `TestDb` helpers. They cover the `{ success, message, data }` envelope, the controllers' own 400 checks, the exception mapping (`KeyNotFoundException` → 404, `ArgumentException` → 400, `InvalidOperationException` → 409), route constraints, enum-as-string JSON and inbound trimming.
 - **Two sources of 400:** a controller's own checks (e.g. `listId` missing, blank `PUT` title) and anything `[ApiController]` rejects before the action runs (blank or whitespace names, which trim to `""` and fail `[Required]`; `[MaxLength]`; malformed JSON; unknown enum values; a non-numeric `{id}`). Both return the `{ success, message }` envelope; the second also carries `errors` and is checked with `ApiAssert.ValidationFailure`.
 - **Signing in:** `ApiFactory.CreateOwnerClient()` acts as the user who owns everything `TestDb` seeds, through a test-only authentication scheme (`TestAuthHandler`). `AuthControllerTests` use plain clients instead and go through the real Identity cookie; `OwnershipTests` check that another user's boards, lists, cards and time logs are all 404 and untouched. `AdminControllerTests` seed admins with `TestDb.AddAdmin`/`MakeAdmin` and check the 403s, the limit ranges, and that a grant or revoke applies on the very next request.
-- **Known gap vs. production:** SQLite orders strings with a binary collation, while Postgres uses the database collation, so `Card.Position` ordering isn't verified against Postgres itself.
+- **Postgres run (optional locally, required in CI):** SQLite orders strings with a binary collation, while Postgres uses the database collation. `Postgres/PostgresOrderingTests.cs` closes that gap: it starts a throwaway `postgres:18` container (Debian, `en_US.utf8`) with Testcontainers, applies every migration, and checks that card ranks, and the ranks a rebalance writes, come back in plain string order. It needs Docker; without it the three tests are skipped, so `dotnet test` still runs anywhere. CI sets `NOBACKLOG_REQUIRE_POSTGRES=1`, which turns a missing Docker into a failure instead.
 
 ### Frontend (Vitest)
 Test files sit next to the code they cover (`rank.js` → `rank.test.js`). No backend or database is needed:
@@ -660,7 +660,7 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 - [x] After Enter saves a card's description, the field lets go of focus so the edit reads as finished. A failed save keeps focus for a retry
 
 ### Next release
-- [ ] Optional Postgres Testcontainers run to verify `Position` ordering under the real collation
+- [x] Optional Postgres Testcontainers run to verify `Position` ordering under the real collation: ranks sort in string order under `en_US.utf8`, and every migration applies on Postgres 18
 
 ### Future Features
 - [x] User authentication: email-and-password accounts (ASP.NET Identity, cookie session), sign-in and create-account pages, an account menu with sign-out, and boards owned by their creator
