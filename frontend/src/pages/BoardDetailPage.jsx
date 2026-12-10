@@ -268,6 +268,7 @@ export default function BoardDetailPage() {
 		submitCreateCard,
 		submitUpdateCard,
 		submitDeleteCard,
+		setSubtaskProgress,
 		updateCardOrder,
 		persistCardPosition,
 		rebalanceList,
@@ -366,6 +367,20 @@ export default function BoardDetailPage() {
 			priority: editingCard.priority,
 			...data,
 		});
+	}
+
+	/**
+	 * Keep the open card's "2/5" on the board in step with its checklist.
+	 * Skipped when the counts already match, so opening a card doesn't re-render
+	 * the board for nothing.
+	 *
+	 * @param {{ done: number, total: number }} progress
+	 */
+	function handleSubtaskProgressChange(progress) {
+		if (!editingCard) return;
+		const current = editingCard.subtaskProgress ?? { done: 0, total: 0 };
+		if (current.done === progress.done && current.total === progress.total) return;
+		setSubtaskProgress(editingCard.listId, editingCard.id, progress);
 	}
 
 	/*
@@ -794,6 +809,7 @@ export default function BoardDetailPage() {
 				card={editingCard}
 				onClose={() => setEditingCardId(null)}
 				onSave={handleSaveCardEdit}
+				onSubtaskProgressChange={handleSubtaskProgressChange}
 			/>
 		</DragDropProvider>
 	);

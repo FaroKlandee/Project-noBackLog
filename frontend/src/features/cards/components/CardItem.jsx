@@ -30,6 +30,7 @@ import { useRef, useState } from 'react';
  *   Box             — generic layout wrapper (card header row).
  */
 import { Box, Chip, IconButton, ListItemText, Menu, MenuItem } from '@mui/material';
+import { SubtaskProgress } from '../../subtasks';
 import { cardTitleSx, priorityChipSx } from '../constants';
 
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -378,6 +379,15 @@ export default function CardItem({ card, index, onDeleteCard, onEditCard }) {
 						size="small"
 						sx={(theme) => priorityChipSx(theme, card.priority)}
 					/>
+					{/* Checklist progress — only for a card that has subtasks. */}
+					{card.subtaskProgress?.total > 0 && (
+						<Box sx={{ mt: 1 }}>
+							<SubtaskProgress
+								done={card.subtaskProgress.done}
+								total={card.subtaskProgress.total}
+							/>
+						</Box>
+					)}
 				</Box>
 
 				{/* This card's context menu — opens/closes independently of other cards. */}

@@ -12,9 +12,9 @@
  *     events shaped like dnd-kit's, and assert on what the user would see and
  *     on the request the drop sends. The real provider still renders, so the
  *     columns' and cards' `useSortable` registrations run as in the app.
- *   - `TimeLogSection` is stubbed, as in the CardEditDialog tests: it has its
- *     own MSW-backed tests, and the dialog would otherwise fetch three
- *     time-log endpoints just to open.
+ *   - `TimeLogSection` and `SubtaskSection` are stubbed, as in the
+ *     CardEditDialog tests: each has its own MSW-backed tests, and the dialog
+ *     would otherwise fetch their endpoints just to open.
  *
  * Synthetic events: a list drag's `source.index` is the projected index
  * dnd-kit tracks during the drag, which `move()` reads to reorder an array.
@@ -52,6 +52,20 @@ vi.mock('@dnd-kit/react', async (importOriginal) => {
 
 vi.mock('../features/timeLogs', () => ({
 	TimeLogSection: ({ cardId }) => <p>Time tracking for card {cardId}</p>,
+}));
+
+/*
+ * SubtaskSection is stubbed the same way (it has its own tests); its button
+ * stands in for a checklist change, reporting 2 of 3 done. The real
+ * SubtaskProgress stays, since the board's cards render it.
+ */
+vi.mock('../features/subtasks', async (importOriginal) => ({
+	...(await importOriginal()),
+	SubtaskSection: ({ onProgressChange }) => (
+		<button type="button" onClick={() => onProgressChange({ done: 2, total: 3 })}>
+			Tick a subtask
+		</button>
+	),
 }));
 
 /** Build a card; only the fields the page and its children read are meaningful. */
@@ -301,6 +315,54 @@ describe('BoardDetailPage', () => {
 			 */
 			await waitFor(() => expect(body).toEqual({ priority: 'High', title: 'Fix logout' }));
 			expect(await within(column('To Do')).findByText('Fix logout')).toBeInTheDocument();
+		});
+
+		it('shows a card’s subtask progress and follows changes made in the dialog', async () => {
+			const { user } = await renderLoaded({
+				cards: [
+					makeCard(1, 3, '00001000', { subtaskProgress: { done: 1, total: 3 } }),
+					makeCard(2, 3, '00002000'),
+				],
+			});
+
+			const todo = within(column('To Do'));
+			expect(todo.getByRole('progressbar', { name: 'Subtasks: 1 of 3 done' })).toBeInTheDocument();
+			/* A card without subtasks shows no progress. */
+			expect(todo.getAllByRole('progressbar')).toHaveLength(1);
+
+			await user.click(todo.getByText('Card 1'));
+			const dialog = await screen.findByRole('dialog', { name: 'Card 1' });
+			await user.click(within(dialog).getByRole('button', { name: 'Tick a subtask' }));
+
+			/* The open dialog hides the board from the accessibility tree, hence `hidden`. */
+			expect(
+				todo.getByRole('progressbar', { name: 'Subtasks: 2 of 3 done', hidden: true })
+			).toBeInTheDocument();
+		});
+
+		/* A card update's response carries no subtaskProgress; merging it must not wipe the count. */
+		it('keeps a card’s subtask progress after saving the card', async () => {
+			const { user } = await renderLoaded({
+				cards: [makeCard(1, 3, '00001000', { subtaskProgress: { done: 1, total: 3 } })],
+			});
+			server.use(
+				http.put(apiUrl('/api/cards/1'), async ({ request }) =>
+					HttpResponse.json({ data: makeCard(1, 3, '00001000', await request.json()) })
+				)
+			);
+
+			await user.click(within(column('To Do')).getByText('Card 1'));
+			const dialog = await screen.findByRole('dialog', { name: 'Card 1' });
+			await user.click(within(dialog).getByRole('button', { name: 'Card 1' }));
+			await user.type(within(dialog).getByRole('textbox', { name: 'Card title' }), '!{Enter}');
+
+			expect(await within(column('To Do')).findByText('Card 1!')).toBeInTheDocument();
+			expect(
+				within(column('To Do')).getByRole('progressbar', {
+					name: 'Subtasks: 1 of 3 done',
+					hidden: true,
+				})
+			).toBeInTheDocument();
 		});
 
 		it('closes the dialog from its close button', async () => {

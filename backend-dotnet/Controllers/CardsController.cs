@@ -9,10 +9,12 @@ namespace NoBacklog.Api.Controllers;
 public class CardsController : ControllerBase
 {
     private readonly ICardService _cardService;
+    private readonly ISubtaskService _subtaskService;
 
-    public CardsController(ICardService cardService)
+    public CardsController(ICardService cardService, ISubtaskService subtaskService)
     {
         _cardService = cardService;
+        _subtaskService = subtaskService;
     }
 
     /*
@@ -26,11 +28,18 @@ public class CardsController : ControllerBase
      * chosen over the client issuing one request per list, because N lists
      * otherwise meant N round-trips per board load and forced the card fetch to
      * wait until the list fetch had resolved.
+     *
+     * Each card with subtasks carries its SubtaskProgress, so the board can
+     * show "2/5" without a request per card.
      */
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] int? listId, [FromQuery] int? boardId)
     {
-        var cards = await _cardService.GetAllCardsAsync(listId, boardId);
+        var cards = (await _cardService.GetAllCardsAsync(listId, boardId)).ToList();
+        var progress = await _subtaskService.GetProgressAsync(cards.Select(c => c.Id));
+        foreach (var card in cards)
+            card.SubtaskProgress = progress.GetValueOrDefault(card.Id);
+
         return Ok(new { success = true, data = cards });
     }
 

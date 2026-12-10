@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
 
 namespace NoBacklog.Api.Models;
 
@@ -49,4 +50,14 @@ public class Card
     public List? List { get; set; }
 
     public ICollection<TimeLog> TimeLogs { get; set; } = new List<TimeLog>();
+
+    /*
+     * Not stored: filled in only by GET /api/cards (CardsController.GetAll)
+     * for a card with subtasks. Left out of the JSON when null, so another
+     * card response (an update, say) never tells the client a card has no
+     * subtasks when it simply wasn't counted.
+     */
+    [NotMapped]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SubtaskProgress? SubtaskProgress { get; set; }
 }

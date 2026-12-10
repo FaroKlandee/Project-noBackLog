@@ -21,12 +21,16 @@
  *     adds a new line.
  *   - Time tracking — delegated to TimeLogSection (features/timeLogs), which
  *     owns its own Start/Finish/Delete requests against /api/timelogs.
+ *   - Subtasks — delegated to SubtaskSection (features/subtasks), which owns
+ *     its own requests against /api/subtasks and reports the done/total
+ *     counts back up through onSubtaskProgressChange.
  * The dialog only closes via the header's close button.
  *
  * Hierarchy:
  *   BoardDetailPage (src/pages/BoardDetailPage.jsx)
  *     └─ CardEditDialog  ← YOU ARE HERE
- *          └─ TimeLogSection (features/timeLogs)
+ *          ├─ TimeLogSection (features/timeLogs)
+ *          └─ SubtaskSection (features/subtasks)
  */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -53,6 +57,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import SubjectIcon from '@mui/icons-material/Subject';
 
 import FieldLabel from '../../../shared/components/FieldLabel';
+import { SubtaskSection } from '../../subtasks';
 import { TimeLogSection } from '../../timeLogs';
 import { CARD_TITLE_MAX_LENGTH, PRIORITIES } from '../constants';
 
@@ -72,9 +77,11 @@ const TIME_ESTIMATE_MAX_LENGTH = 50;
  *   with only the field(s) that changed, e.g. `{ title }` or `{ description }`.
  *   Must throw on failure — the dialog stays open and shows the error inline,
  *   next to the field that failed to save.
+ * @param {Function}       [props.onSubtaskProgressChange] - Called with
+ *   `{ done, total }` when the card's subtasks load and whenever they change.
  * @returns {JSX.Element} The rendered dialog.
  */
-export default function CardEditDialog({ open, card, onClose, onSave }) {
+export default function CardEditDialog({ open, card, onClose, onSave, onSubtaskProgressChange }) {
 	/*
 	 * On a phone (below the `sm` breakpoint, 600px) the dialog fills the
 	 * screen: a floating panel would leave a thin strip of board around a
@@ -528,6 +535,9 @@ export default function CardEditDialog({ open, card, onClose, onSave }) {
 							</Alert>
 						)}
 					</Box>
+
+					{/* Subtasks — a checklist; each change saves on its own. */}
+					{card && <SubtaskSection cardId={card.id} onProgressChange={onSubtaskProgressChange} />}
 				</Stack>
 			</Box>
 		</Dialog>

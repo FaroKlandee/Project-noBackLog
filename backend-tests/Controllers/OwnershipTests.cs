@@ -94,6 +94,22 @@ public class OwnershipTests : IDisposable
     }
 
     [Fact]
+    public async Task TheirSubtasks_AreHiddenAndCannotBeChanged()
+    {
+        var (_, _, card) = SeedTheirs();
+        var subtask = _api.Db.AddSubtask(card, "Their subtask");
+
+        Assert.Empty((await ApiAssert.Success(await _mine.GetAsync($"/api/subtasks?cardId={card}"))).EnumerateArray());
+        await ApiAssert.Failure(await _mine.PutAsJsonAsync($"/api/subtasks/{subtask.Id}", new { isDone = true }), HttpStatusCode.NotFound);
+        await ApiAssert.Failure(await _mine.DeleteAsync($"/api/subtasks/{subtask.Id}"), HttpStatusCode.NotFound);
+
+        using var context = _api.Db.NewContext();
+        var stored = context.Subtasks.Single();
+        Assert.Equal("Their subtask", stored.Title);
+        Assert.False(stored.IsDone);
+    }
+
+    [Fact]
     public async Task CannotAddToTheirBoardOrList()
     {
         var (board, list, card) = SeedTheirs();
@@ -101,11 +117,13 @@ public class OwnershipTests : IDisposable
         await ApiAssert.Failure(await _mine.PostAsJsonAsync("/api/lists", new { name = "Intruder", boardId = board }), HttpStatusCode.NotFound);
         await ApiAssert.Failure(await _mine.PostAsJsonAsync("/api/cards", new { title = "Intruder", listId = list, position = "00001000" }), HttpStatusCode.NotFound);
         await ApiAssert.Failure(await _mine.PostAsJsonAsync("/api/timelogs/start", new { cardId = card }), HttpStatusCode.NotFound);
+        await ApiAssert.Failure(await _mine.PostAsJsonAsync("/api/subtasks", new { cardId = card, title = "Intruder" }), HttpStatusCode.NotFound);
 
         using var context = _api.Db.NewContext();
         Assert.Single(context.Lists);
         Assert.Single(context.Cards);
         Assert.Empty(context.TimeLogs);
+        Assert.Empty(context.Subtasks);
     }
 
     [Fact]

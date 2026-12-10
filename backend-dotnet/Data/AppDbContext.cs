@@ -7,7 +7,7 @@ using NoBacklog.Api.Services;
 namespace NoBacklog.Api.Data;
 
 /*
- * Boards, lists, cards and time logs, the app-wide time-tracking settings,
+ * Boards, lists, cards, time logs and subtasks, the app-wide time-tracking settings,
  * plus ASP.NET Identity's user and role tables.
  *
  * Ownership: every board belongs to one user (Board.OwnerId), and a context
@@ -55,6 +55,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<List> Lists => Set<List>();
     public DbSet<Card> Cards => Set<Card>();
     public DbSet<TimeLog> TimeLogs => Set<TimeLog>();
+    public DbSet<Subtask> Subtasks => Set<Subtask>();
     public DbSet<TimeTrackingSettings> TimeTrackingSettings => Set<TimeTrackingSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -189,6 +190,27 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
             entity.HasIndex(t => t.CardId, "ix_time_logs_card_id_running")
                   .IsUnique()
                   .HasFilter("end_time IS NULL");
+        });
+
+        // Subtask
+        modelBuilder.Entity<Subtask>(entity =>
+        {
+            entity.ToTable("subtasks");
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.Id).HasColumnName("id");
+            entity.Property(s => s.CardId).HasColumnName("card_id");
+            entity.Property(s => s.Title).HasColumnName("title").IsRequired().HasMaxLength(Subtask.TitleMaxLength);
+            entity.Property(s => s.IsDone).HasColumnName("is_done");
+            entity.Property(s => s.Position).HasColumnName("position");
+            entity.Property(s => s.CreatedAt).HasColumnName("created_at");
+            entity.Property(s => s.UpdatedAt).HasColumnName("updated_at");
+
+            entity.HasOne(s => s.Card)
+                  .WithMany()
+                  .HasForeignKey(s => s.CardId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasQueryFilter(s => !IsScoped || (CurrentUserId != null && s.Card!.List!.Board!.OwnerId == CurrentUserId));
         });
     }
 }

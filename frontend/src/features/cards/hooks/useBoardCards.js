@@ -368,6 +368,19 @@ export function useBoardCards(boardId) {
 	}
 
 	/**
+	 * Record a card's checklist counts after the card dialog changes them, so
+	 * the board's "2/5" stays current without refetching. No request: the
+	 * subtasks themselves were already saved by SubtaskSection.
+	 *
+	 * @param {number} listId - ID of the list the card belongs to.
+	 * @param {number} cardId - ID of the card.
+	 * @param {{ done: number, total: number }} progress - The new counts.
+	 */
+	function setSubtaskProgress(listId, cardId, progress) {
+		mergeCard(listId, cardId, { subtaskProgress: progress.total > 0 ? progress : undefined });
+	}
+
+	/**
 	 * Delete a card and remove it from its list's bucket.
 	 *
 	 * `listId` is required so the correct bucket can be updated directly, chosen
@@ -467,6 +480,7 @@ export function useBoardCards(boardId) {
 		submitCreateCard,
 		submitUpdateCard,
 		submitDeleteCard,
+		setSubtaskProgress,
 		updateCardOrder,
 		persistCardPosition,
 		rebalanceList,

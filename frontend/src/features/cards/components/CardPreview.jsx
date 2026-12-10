@@ -27,6 +27,7 @@
 
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import { Box, Chip, ListItem, ListItemText } from '@mui/material';
+import { SubtaskProgress } from '../../subtasks';
 import { cardTitleSx, priorityChipSx } from '../constants';
 
 /**
@@ -84,6 +85,11 @@ export default function CardPreview({ card, nested = false }) {
 				size="small"
 				sx={(theme) => priorityChipSx(theme, card.priority)}
 			/>
+			{card.subtaskProgress?.total > 0 && (
+				<Box sx={{ mt: 1, width: '100%' }}>
+					<SubtaskProgress done={card.subtaskProgress.done} total={card.subtaskProgress.total} />
+				</Box>
+			)}
 		</ListItem>
 	);
 }
