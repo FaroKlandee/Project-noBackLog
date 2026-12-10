@@ -450,7 +450,8 @@ export default function ListColumn({
 	 * newCardTitle   — controlled value for the card title text field.
 	 * newCardPriority — controlled value for the priority dropdown.
 	 * isSubmitting   — true while the createCard API call is in-flight;
-	 *                  disables the submit button to prevent double-submission.
+	 *                  marks the Add button busy (aria-disabled), and
+	 *                  handleCreateCard ignores a second submit meanwhile.
 	 * titleRef       — ref to the title TextField so focus can be restored
 	 *                  after a successful card creation.
 	 * addButtonRef   — ref to the Add button, which takes focus once a
@@ -472,9 +473,9 @@ export default function ListColumn({
 	 * Submit the new card via the parent's create handler, reset the title
 	 * field, and restore focus to the title input so the user can immediately
 	 * add another card. Guards against empty titles, and against a second
-	 * submit while one is in flight (isSubmitting marks the button busy). On failure the typed
-	 * title and priority are kept so the card can be retried (the error itself
-	 * shows in the column's banner).
+	 * submit while one is in flight (isSubmitting marks the button busy). On
+	 * failure the typed title and priority are kept so the card can be retried
+	 * (the error itself shows in the column's banner).
 	 *
 	 * @async
 	 */

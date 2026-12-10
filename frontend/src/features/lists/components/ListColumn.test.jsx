@@ -260,9 +260,12 @@ describe('ListColumn', () => {
 			expect(screen.getByRole('listbox')).toBeInTheDocument();
 			await user.keyboard('{Escape}');
 
+			/*
+			 * A focus move to Add would be queued as the menu starts closing, so
+			 * it would have run by the time the menu has gone.
+			 */
+			await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
 			const priority = screen.getByRole('combobox', { name: 'Priority' });
-			await waitFor(() => expect(priority).toHaveFocus());
-			await new Promise((resolve) => setTimeout(resolve, 10));
 			expect(priority).toHaveFocus();
 			expect(priority).toHaveTextContent('Medium');
 		});

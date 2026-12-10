@@ -77,7 +77,7 @@ export async function openBoard(page, { failWrites } = {}) {
 		 */
 		if (request.method() === 'POST' && url.pathname.replace(/\/$/, '') === '/api/cards') {
 			await new Promise((resolve) => setTimeout(resolve, 150));
-			return json({ id: 100 + CARDS.length + nextCardId++, ...request.postDataJSON() }, 201);
+			return json({ id: 100 + nextCardId++, ...request.postDataJSON() }, 201);
 		}
 		/* Signed in, so RequireAuth lets the board page render. */
 		if (url.pathname === '/api/auth/me') return json({ email: 'e2e@example.com' });
