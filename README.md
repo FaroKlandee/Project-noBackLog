@@ -656,6 +656,7 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 - [ ] Reorder a card's subtasks by dragging (they keep the order they were added in)
 - [x] Escape cancels card creation in the add-card form and hands focus back to the column's "Add card" button. With the priority menu open, Escape closes just the menu first
 - [x] A long subtask list scrolls inside the card dialog (about six rows) instead of stretching it; the progress row and the add field stay in view, and the list scrolls to a newly added subtask
+- [x] After Enter saves a card's description, the field lets go of focus so the edit reads as finished. A failed save keeps focus for a retry
 
 ### Next release
 - [ ] Optional Postgres Testcontainers run to verify `Position` ordering under the real collation
