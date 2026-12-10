@@ -246,6 +246,21 @@ describe('useBoardCards', () => {
 		});
 	});
 
+	describe('setSubtaskProgress', () => {
+		it('records a card’s checklist counts without a request, and clears them at zero', async () => {
+			const { result } = await renderLoaded([
+				makeCard(1, 3, '00001000', { subtaskProgress: { done: 1, total: 3 } }),
+			]);
+
+			act(() => result.current.setSubtaskProgress(3, 1, { done: 3, total: 3 }));
+			expect(result.current.cardsByList[3][0].subtaskProgress).toEqual({ done: 3, total: 3 });
+
+			/* Deleting every subtask leaves no progress to show. */
+			act(() => result.current.setSubtaskProgress(3, 1, { done: 0, total: 0 }));
+			expect(result.current.cardsByList[3][0].subtaskProgress).toBeUndefined();
+		});
+	});
+
 	describe('submitDeleteCard', () => {
 		it('removes the card once the server confirms', async () => {
 			const keep = makeCard(1, 3, '00001000');

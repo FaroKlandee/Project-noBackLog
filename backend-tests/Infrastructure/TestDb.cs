@@ -156,6 +156,15 @@ public sealed class TestDb : IDisposable
         return timeLog;
     }
 
+    public Subtask AddSubtask(int cardId, string title = "Subtask", bool isDone = false, int position = 0)
+    {
+        using var context = NewContext();
+        var subtask = new Subtask { CardId = cardId, Title = title, IsDone = isDone, Position = position };
+        context.Subtasks.Add(subtask);
+        context.SaveChanges();
+        return subtask;
+    }
+
     /* Board → List → Card, for tests that only need "some card". */
     public Card AddCardWithParents(string title = "Card")
     {

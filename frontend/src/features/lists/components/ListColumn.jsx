@@ -456,6 +456,8 @@ export default function ListColumn({
 	 *                  after a successful card creation.
 	 * addButtonRef   — ref to the Add button, which takes focus once a
 	 *                  priority is chosen from the dropdown.
+	 * openFormButtonRef — ref to the header's "Add card" button, which takes
+	 *                  focus back when Escape cancels the form.
 	 */
 	const [isAddingCard, setIsAddingCard] = useState(false);
 	const [newCardTitle, setNewCardTitle] = useState('');
@@ -463,6 +465,7 @@ export default function ListColumn({
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const titleRef = useRef(null);
 	const addButtonRef = useRef(null);
+	const openFormButtonRef = useRef(null);
 
 	/*
 	 * Add-Card Form Handlers
@@ -524,6 +527,11 @@ export default function ListColumn({
 	 * Handle keyboard shortcuts within the add-card form container.
 	 *
 	 * - Shift+Enter  — submit the form (works from anywhere in the form).
+	 * - Escape       — cancel the form and hand focus back to the header's
+	 *                  "Add card" button, so it isn't lost when the form
+	 *                  unmounts. Not while the priority menu is open: its
+	 *                  keydowns bubble here through the React tree (the menu
+	 *                  is a portal), and there Escape only closes the menu.
 	 * - L / M / H    — set priority to Low / Medium / High when the title
 	 *                  field is NOT focused (prevents interfering with typing).
 	 *
@@ -533,6 +541,13 @@ export default function ListColumn({
 		if (e.key === 'Enter' && e.shiftKey) {
 			e.preventDefault();
 			handleCreateCard();
+			return;
+		}
+		if (e.key === 'Escape') {
+			if (e.target.closest?.('[role="listbox"]')) return;
+			e.preventDefault();
+			handleCancelCard();
+			openFormButtonRef.current?.focus();
 			return;
 		}
 		if (e.target === titleRef.current) return;
@@ -729,6 +744,7 @@ export default function ListColumn({
 							<IconButton
 								size="small"
 								aria-label="Add card"
+								ref={openFormButtonRef}
 								onClick={() => setIsAddingCard(true)}
 								sx={{ color: 'secondary.main', p: 0.5 }}
 							>

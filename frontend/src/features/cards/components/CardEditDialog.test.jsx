@@ -5,8 +5,9 @@
  * test resolves or rejects it to drive the success or failure path. A
  * `deferred()` promise holds a save open to observe the in-flight state.
  *
- * `TimeLogSection` is stubbed: the dialog's only contract with it is "render
- * it with the card's id", and the section has its own MSW-backed tests.
+ * `TimeLogSection` and `SubtaskSection` are stubbed: the dialog's only
+ * contract with them is "render it with the card's id" (and, for subtasks,
+ * pass the progress callback on), and each section has its own tests.
  *
  * The time-estimate and description fields have no accessible name (their
  * `FieldLabel` isn't a <label>), so they're found by placeholder — the next
@@ -20,6 +21,15 @@ import CardEditDialog from './CardEditDialog';
 
 vi.mock('../../timeLogs', () => ({
 	TimeLogSection: ({ cardId }) => <p>Time tracking for card {cardId}</p>,
+}));
+
+/* Likewise SubtaskSection: the dialog renders it for the open card and passes the progress callback on. */
+vi.mock('../../subtasks', () => ({
+	SubtaskSection: ({ cardId, onProgressChange }) => (
+		<button type="button" onClick={() => onProgressChange?.({ done: 1, total: 2 })}>
+			Subtasks for card {cardId}
+		</button>
+	),
 }));
 
 const card = {
@@ -407,6 +417,23 @@ describe('CardEditDialog', () => {
 			renderDialog();
 
 			expect(screen.getByText('Time tracking for card 1')).toBeInTheDocument();
+		});
+
+		it('renders subtasks for the open card and passes their progress up', async () => {
+			const onSubtaskProgressChange = vi.fn();
+			const { user } = renderWithTheme(
+				<CardEditDialog
+					open
+					card={card}
+					onClose={vi.fn()}
+					onSave={vi.fn()}
+					onSubtaskProgressChange={onSubtaskProgressChange}
+				/>
+			);
+
+			await user.click(screen.getByRole('button', { name: 'Subtasks for card 1' }));
+
+			expect(onSubtaskProgressChange).toHaveBeenCalledExactlyOnceWith({ done: 1, total: 2 });
 		});
 	});
 

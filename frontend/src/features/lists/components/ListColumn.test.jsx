@@ -268,6 +268,36 @@ describe('ListColumn', () => {
 			const priority = screen.getByRole('combobox', { name: 'Priority' });
 			expect(priority).toHaveFocus();
 			expect(priority).toHaveTextContent('Medium');
+			/* The menu's Escape doesn't also cancel the form. */
+			expect(title).toHaveValue('Ship it');
+		});
+
+		it('cancels with Escape from the title, discarding it and returning focus to Add card', async () => {
+			const { user, onCreateCard } = renderColumn();
+
+			const title = await openForm(user);
+			await user.type(title, 'Never mind{Escape}');
+
+			expect(screen.queryByRole('textbox', { name: 'Card title' })).not.toBeInTheDocument();
+			expect(screen.getByRole('button', { name: 'Add card' })).toHaveFocus();
+			expect(onCreateCard).not.toHaveBeenCalled();
+
+			/* Reopening starts from a blank title and the default priority. */
+			await user.keyboard('{Enter}');
+			expect(await screen.findByRole('textbox', { name: 'Card title' })).toHaveValue('');
+			expect(screen.getByRole('combobox', { name: 'Priority' })).toHaveTextContent('Medium');
+		});
+
+		it('cancels with Escape from the priority dropdown while its menu is closed', async () => {
+			const { user } = renderColumn();
+
+			const title = await openForm(user);
+			await user.type(title, 'Never mind{Enter}');
+			expect(screen.getByRole('combobox', { name: 'Priority' })).toHaveFocus();
+			await user.keyboard('{Escape}');
+
+			expect(screen.queryByRole('textbox', { name: 'Card title' })).not.toBeInTheDocument();
+			expect(screen.getByRole('button', { name: 'Add card' })).toHaveFocus();
 		});
 
 		/* L/M/H set the priority only from outside the title field, so typing them still works. */

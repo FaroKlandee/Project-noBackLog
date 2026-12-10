@@ -22,7 +22,7 @@ NoBacklog is a modern task management system that combines:
 ## Development Milestones
 
 ### Phase 1: Backend API Development (COMPLETE)
-**Status:** 27 endpoints operational across Board, List, Card, and TimeLog resources, including dedicated reorder endpoints for Lists and Cards and a card-rank rebalance endpoint.
+**Status:** 31 endpoints operational across Board, List, Card, Subtask and TimeLog resources, including dedicated reorder endpoints for Lists and Cards and a card-rank rebalance endpoint.
 
 **Achievement Summary:**
 - Built a production-ready 4-tier hierarchical REST API on ASP.NET Core
@@ -38,10 +38,11 @@ NoBacklog is a modern task management system that combines:
 2. **List API** - Column/status management (5 endpoints + reorder)
 3. **Card API** - Task/item management (5 endpoints + reposition + rebalance)
 4. **TimeLog API** - Time tracking functionality (5 CRUD endpoints + start/finish/running/settings)
+5. **Subtask API** - A checklist on each card (list, add, update, delete)
 
 **Total Backend Deliverables:**
-- 4 EF Core entity models with relationships (`Board`, `List`, `Card`, `TimeLog`)
-- 4 ASP.NET controllers, each backed by an injected service class and interface
+- 5 EF Core entity models with relationships (`Board`, `List`, `Card`, `Subtask`, `TimeLog`)
+- 5 ASP.NET controllers, each backed by an injected service class and interface
 - EF Core migrations tracking schema evolution (including the card `Position` ranking column, nullable `TimeEstimate`, the one-running-timer-per-card partial unique index, and dropping the unused `time_tracked` column)
 - `.http` request file for manual endpoint testing
 - xUnit test project (`backend-tests/`) covering all four services and all four controllers (via `WebApplicationFactory`) against an in-memory SQLite database
@@ -124,12 +125,15 @@ nobacklog/
 │   │   ├── BoardsController.cs
 │   │   ├── ListsController.cs
 │   │   ├── CardsController.cs
+│   │   ├── SubtasksController.cs
 │   │   └── TimeLogsController.cs
 │   ├── Models/
 │   │   ├── AuthRequest.cs         # { email, password } for register/login
 │   │   ├── Board.cs
 │   │   ├── List.cs
 │   │   ├── Card.cs
+│   │   ├── Subtask.cs             # also SubtaskProgress, the board's done/total counts
+│   │   ├── SubtaskRequests.cs     # create and partial-update bodies
 │   │   ├── TimeLog.cs
 │   │   ├── CardReorderRequest.cs
 │   │   ├── CardUpdateRequest.cs   # partial-update DTO for PUT /cards/:id
@@ -145,11 +149,12 @@ nobacklog/
 │   ├── Authorization/
 │   │   └── AdminRequirement.cs    # "Admin" policy: role read from the database per request
 │   ├── Services/
-│   │   ├── Interfaces/           # IBoardService, IListService, ICardService, ITimeLogService, ITimeTrackingSettingsService
+│   │   ├── Interfaces/           # IBoardService, IListService, ICardService, ISubtaskService, ITimeLogService, ITimeTrackingSettingsService
 │   │   ├── CurrentUser.cs         # ICurrentUser: the signed-in user, for AppDbContext's filters
 │   │   ├── BoardService.cs
 │   │   ├── ListService.cs
 │   │   ├── CardService.cs
+│   │   ├── SubtaskService.cs
 │   │   ├── TimeLogService.cs
 │   │   └── TimeTrackingSettingsService.cs # saved limits, else config defaults
 │   ├── Data/
@@ -165,7 +170,7 @@ nobacklog/
 │   │   ├── TestAuthHandler.cs     # signs a request in as the user in its X-Test-User header
 │   │   └── ApiAssert.cs           # response envelope assertions (incl. model-validation 400s)
 │   ├── Controllers/               # HTTP-level tests, one class per controller, plus OwnershipTests
-│   ├── Services/                  # BoardService, ListService, CardService, TimeLogService, TimeTrackingSettingsService tests
+│   ├── Services/                  # BoardService, ListService, CardService, SubtaskService, TimeLogService, TimeTrackingSettingsService tests
 │   └── NoBacklog.Api.Tests.csproj
 │
 └── frontend/
@@ -179,6 +184,7 @@ nobacklog/
         │   ├── boards/              # api, components, hooks
         │   ├── lists/               # api, components, hooks, constants
         │   ├── cards/               # api, components (incl. CardEditDialog), hooks, constants, rank.js
+        │   ├── subtasks/            # api, useCardSubtasks, SubtaskSection (in the dialog), SubtaskProgress (on the board)
         │   └── timeLogs/            # api, components, hooks, utils
         └── shared/
             ├── api/                 # shared fetch client (api.js): cookie credentials, timeout, error envelope → Error, 401 listeners
@@ -208,6 +214,7 @@ Board (Dashboard/Workspace)
                     ├── Position: string  (rank-based ordering)
                     ├── Priority: enum[Low, Medium, High]
                     ├── TimeEstimate: string? (free text, max 50)
+                    ├── Subtasks[]  (Title max 500, IsDone, Position: int; deleted with the card)
                     └── TimeLogs[] ─┐
                                     │
                               TimeLog (Work Log Entry)
@@ -305,6 +312,15 @@ DELETE /cards/:id         - Delete card
 PATCH  /cards/:id/reorder - Reposition a card (body: { listId, position })
 PATCH  /lists/:listId/cards/rebalance - Re-space every card rank in a list (body: ordered array of card IDs; 409 if a card in the list is missing)
 ```
+
+### Subtask Endpoints
+```
+GET    /subtasks?cardId=xxx - A card's subtasks, in the order they were added (cardId required)
+POST   /subtasks            - Add a subtask to the end of a card's checklist (body: { cardId, title })
+PUT    /subtasks/:id        - Rename and/or tick a subtask (body: { title?, isDone? }; omitted = unchanged)
+DELETE /subtasks/:id        - Delete a subtask
+```
+`GET /cards` carries each card's `subtaskProgress: { done, total }` for the board, only on cards that have subtasks.
 
 ### TimeLog Endpoints
 ```
@@ -636,7 +652,10 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 - [x] Enter saves a card's description; Ctrl/Cmd+Enter or Shift+Enter adds a new line
 - [x] Card titles are no longer held to 100 characters: the cap is 2000, only to stop absurd payloads. The dialog's title editor wraps, and titles on the board stop after six lines with an ellipsis
 - [x] Remove the "(Shift+↵)" hint from the add-card form's Add button: it now just says "Add" and fits on one line. Shift+Enter still submits the form
-- [ ] Subtasks: a checklist on each card, with a progress percentage
+- [x] Subtasks: a checklist on each card, with a progress percentage. Add with Enter, tick, rename and delete in the card dialog; the board shows each card's count, a row of rectangles (one per subtask, filled for each one done) and the percentage, which turn green when every subtask is done
+- [ ] Reorder a card's subtasks by dragging (they keep the order they were added in)
+- [x] Escape cancels card creation in the add-card form and hands focus back to the column's "Add card" button. With the priority menu open, Escape closes just the menu first
+- [x] A long subtask list scrolls inside the card dialog (about six rows) instead of stretching it; the progress row and the add field stay in view, and the list scrolls to a newly added subtask
 
 ### Next release
 - [ ] Optional Postgres Testcontainers run to verify `Position` ordering under the real collation
@@ -697,4 +716,4 @@ Portfolio: [faroklandee.in](https://faroklandee.in/)
 
  
 **Current Phase:** Frontend Development - Core Kanban UI complete (boards, lists, cards, drag-and-drop, card editing, time tracking); hardening sprint and Phase 2 close-out complete (server error messages, dialog accessibility, Biome lint in CI)  
-**Backend Status:** CRUD, reordering and timer endpoints complete across Board, List, Card, TimeLog resources | xUnit service-layer tests in place; controller integration tests pending
+**Backend Status:** CRUD, reordering and timer endpoints complete across Board, List, Card, Subtask, TimeLog resources | xUnit service-layer tests in place; controller integration tests pending
