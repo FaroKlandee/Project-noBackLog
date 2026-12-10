@@ -630,6 +630,14 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 - [x] Fix the flaky `TimeLogSection` "disables every action while one request is in flight" test. It raced the running-list refresh that follows a finish; the test now holds that refresh and waits for Start to be enabled (the "finish" test had the same race)
 - [x] Redirect `/` to `/boards` and add a not-found page (the site root showed React Router's 404 error page). Any unmatched URL now shows `NotFoundPage` with a link back to the boards
 
+### Requests from the task board
+- [x] Navigation from a board back to the boards list: the back arrow in the board header (part of the mobile work)
+- [x] Keyboard-only card creation: Enter in the title moves to the priority, choosing a priority with Enter moves to the Add button, and Enter there creates the card. Found on the way: clicking Add closed the form instead of keeping it open for the next card, because the button disabled itself while focused and focus fell out of the form. It is now marked busy with `aria-disabled` instead
+- [x] Enter saves a card's description; Ctrl/Cmd+Enter or Shift+Enter adds a new line
+- [x] Card titles are no longer held to 100 characters: the cap is 2000, only to stop absurd payloads. The dialog's title editor wraps, and titles on the board stop after six lines with an ellipsis
+- [ ] Remove the "(Shift+↵)" hint from the add-card form's Add button
+- [ ] Subtasks: a checklist on each card, with a progress percentage
+
 ### Next release
 - [ ] Optional Postgres Testcontainers run to verify `Position` ordering under the real collation
 
