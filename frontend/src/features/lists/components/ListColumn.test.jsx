@@ -202,7 +202,7 @@ describe('ListColumn', () => {
 			expect(title).toHaveFocus();
 			expect(screen.getByRole('combobox', { name: 'Priority' })).toHaveTextContent('Medium');
 			await user.type(title, '  Ship it  ');
-			await user.click(screen.getByRole('button', { name: 'Add (Shift+↵)' }));
+			await user.click(screen.getByRole('button', { name: 'Add' }));
 
 			expect(onCreateCard).toHaveBeenCalledExactlyOnceWith(3, {
 				title: 'Ship it',
@@ -237,7 +237,7 @@ describe('ListColumn', () => {
 			await user.keyboard('{Enter}');
 			await user.keyboard('{ArrowDown}{Enter}');
 
-			const add = screen.getByRole('button', { name: 'Add (Shift+↵)' });
+			const add = screen.getByRole('button', { name: 'Add' });
 			await waitFor(() => expect(add).toHaveFocus());
 			expect(screen.getByRole('combobox', { name: 'Priority' })).toHaveTextContent('High');
 			expect(onCreateCard).not.toHaveBeenCalled();
@@ -290,7 +290,7 @@ describe('ListColumn', () => {
 			await user.type(title, 'Ship it');
 			await user.click(screen.getByRole('combobox', { name: 'Priority' }));
 			await user.click(screen.getByRole('option', { name: 'High' }));
-			await user.click(screen.getByRole('button', { name: 'Add (Shift+↵)' }));
+			await user.click(screen.getByRole('button', { name: 'Add' }));
 
 			expect(onCreateCard).toHaveBeenCalledExactlyOnceWith(3, {
 				title: 'Ship it',
@@ -312,10 +312,10 @@ describe('ListColumn', () => {
 			await user.type(title, 'Ship it');
 			await user.click(screen.getByRole('combobox', { name: 'Priority' }));
 			await user.click(screen.getByRole('option', { name: 'High' }));
-			await user.click(screen.getByRole('button', { name: 'Add (Shift+↵)' }));
+			await user.click(screen.getByRole('button', { name: 'Add' }));
 
 			expect(onCreateCard).toHaveBeenCalledOnce();
-			expect(await screen.findByRole('button', { name: 'Add (Shift+↵)' })).toHaveAttribute(
+			expect(await screen.findByRole('button', { name: 'Add' })).toHaveAttribute(
 				'aria-disabled',
 				'false'
 			);
@@ -328,7 +328,7 @@ describe('ListColumn', () => {
 
 			const title = await openForm(user);
 			await user.type(title, '   ');
-			await user.click(screen.getByRole('button', { name: 'Add (Shift+↵)' }));
+			await user.click(screen.getByRole('button', { name: 'Add' }));
 
 			expect(onCreateCard).not.toHaveBeenCalled();
 		});
@@ -348,7 +348,7 @@ describe('ListColumn', () => {
 
 			create.resolve();
 
-			expect(await screen.findByRole('button', { name: 'Add (Shift+↵)' })).toHaveAttribute(
+			expect(await screen.findByRole('button', { name: 'Add' })).toHaveAttribute(
 				'aria-disabled',
 				'false'
 			);

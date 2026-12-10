@@ -897,7 +897,7 @@ export default function ListColumn({
 										'&[aria-disabled="true"]': { opacity: 0.5, cursor: 'default' },
 									}}
 								>
-									{isSubmitting ? '…' : 'Add (Shift+↵)'}
+									{isSubmitting ? '…' : 'Add'}
 								</Box>
 								<IconButton
 									size="small"

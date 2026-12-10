@@ -635,7 +635,7 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 - [x] Keyboard-only card creation: Enter in the title moves to the priority, choosing a priority with Enter moves to the Add button, and Enter there creates the card. Found on the way: clicking Add closed the form instead of keeping it open for the next card, because the button disabled itself while focused and focus fell out of the form. It is now marked busy with `aria-disabled` instead
 - [x] Enter saves a card's description; Ctrl/Cmd+Enter or Shift+Enter adds a new line
 - [x] Card titles are no longer held to 100 characters: the cap is 2000, only to stop absurd payloads. The dialog's title editor wraps, and titles on the board stop after six lines with an ellipsis
-- [ ] Remove the "(Shift+↵)" hint from the add-card form's Add button
+- [x] Remove the "(Shift+↵)" hint from the add-card form's Add button: it now just says "Add" and fits on one line. Shift+Enter still submits the form
 - [ ] Subtasks: a checklist on each card, with a progress percentage
 
 ### Next release

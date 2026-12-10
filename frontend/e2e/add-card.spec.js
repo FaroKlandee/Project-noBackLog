@@ -25,7 +25,7 @@ test.describe('adding a card', () => {
 		await page.keyboard.press('Enter');
 		await page.keyboard.press('ArrowDown');
 		await page.keyboard.press('Enter');
-		const add = toDo.getByRole('button', { name: 'Add (Shift+↵)' });
+		const add = toDo.getByRole('button', { name: 'Add', exact: true });
 		await expect(add).toBeFocused();
 		await expect(toDo.getByRole('combobox', { name: 'Priority' })).toHaveText('High');
 
@@ -45,7 +45,7 @@ test.describe('adding a card', () => {
 		await toDo.getByRole('button', { name: 'Add card' }).click();
 		const title = toDo.getByRole('textbox', { name: 'Card title' });
 		await title.fill('Clicked card');
-		await toDo.getByRole('button', { name: 'Add (Shift+↵)' }).click();
+		await toDo.getByRole('button', { name: 'Add', exact: true }).click();
 
 		await expect(
 			toDo.locator('[data-card-item]').filter({ hasText: 'Clicked card' })
