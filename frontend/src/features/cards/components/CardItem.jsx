@@ -30,7 +30,7 @@ import { useRef, useState } from 'react';
  *   Box             — generic layout wrapper (card header row).
  */
 import { Box, Chip, IconButton, ListItemText, Menu, MenuItem } from '@mui/material';
-import { priorityChipSx } from '../constants';
+import { cardTitleSx, priorityChipSx } from '../constants';
 
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
@@ -356,7 +356,7 @@ export default function CardItem({ card, index, onDeleteCard, onEditCard }) {
 						<ListItemText
 							primary={card.title}
 							primaryTypographyProps={{
-								sx: { color: 'text.primary', fontWeight: 600, fontSize: '0.95rem' },
+								sx: cardTitleSx,
 							}}
 						/>
 						<IconButton

@@ -245,6 +245,64 @@ describe('CardEditDialog', () => {
 		});
 	});
 
+	describe('description keys', () => {
+		const field = () => screen.getByLabelText('Description');
+
+		it('saves with Enter instead of adding a line', async () => {
+			const { user, onSave } = renderDialog();
+
+			await user.type(field(), ' plus repro{Enter}');
+
+			expect(onSave).toHaveBeenCalledExactlyOnceWith({ description: 'Old notes plus repro' });
+			expect(field()).toHaveValue('Old notes plus repro');
+			expect(screen.getByText('Enter to save, Ctrl+Enter for a new line')).toBeInTheDocument();
+		});
+
+		it('does nothing on Enter when there is nothing to save', async () => {
+			const { user, onSave } = renderDialog();
+
+			await user.type(field(), '{Enter}');
+
+			expect(onSave).not.toHaveBeenCalled();
+			expect(field()).toHaveValue('Old notes');
+		});
+
+		it('adds a new line at the caret with Ctrl+Enter, Cmd+Enter or Shift+Enter', async () => {
+			const { user, onSave } = renderDialog();
+
+			/* Caret after "Old": the break goes there and typing carries on after it. */
+			await user.click(field());
+			field().setSelectionRange(3, 3);
+			await user.keyboard('{Control>}{Enter}{/Control}A');
+			expect(field()).toHaveValue('Old\nA notes');
+
+			await user.keyboard('{Meta>}{Enter}{/Meta}B{Shift>}{Enter}{/Shift}C');
+			expect(field()).toHaveValue('Old\nA\nB\nC notes');
+			expect(onSave).not.toHaveBeenCalled();
+		});
+
+		it('replaces a selection with the new line', async () => {
+			const { user } = renderDialog();
+
+			await user.click(field());
+			field().setSelectionRange(3, 9);
+			await user.keyboard('{Control>}{Enter}{/Control}');
+
+			expect(field()).toHaveValue('Old\n');
+		});
+
+		it('ignores Enter while a save is in flight', async () => {
+			const save = deferred();
+			const onSave = vi.fn(() => save.promise);
+			const { user } = renderDialog({ onSave });
+
+			await user.type(field(), '!{Enter}{Enter}');
+
+			expect(onSave).toHaveBeenCalledOnce();
+			save.resolve();
+		});
+	});
+
 	describe('switching cards', () => {
 		const descriptionField = () => screen.getByLabelText('Description');
 

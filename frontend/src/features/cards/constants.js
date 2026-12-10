@@ -13,6 +13,30 @@ export const PRIORITIES = ['Low', 'Medium', 'High'];
 export const DEFAULT_PRIORITY = 'Medium';
 
 /**
+ * Longest card title the backend accepts. Mirrors `Card.TitleMaxLength`
+ * (backend-dotnet/Models/Card.cs): generous enough that nobody meets it, and
+ * only there to stop absurd payloads.
+ */
+export const CARD_TITLE_MAX_LENGTH = 2000;
+
+/**
+ * The `sx` for a card's title on the board, shared by CardItem and
+ * CardPreview. Long titles break anywhere, so an unbroken string can't
+ * widen the column, and stop after six lines with an ellipsis; the card
+ * dialog shows the whole title.
+ */
+export const cardTitleSx = {
+	color: 'text.primary',
+	fontWeight: 600,
+	fontSize: '0.95rem',
+	overflowWrap: 'anywhere',
+	display: '-webkit-box',
+	WebkitLineClamp: 6,
+	WebkitBoxOrient: 'vertical',
+	overflow: 'hidden',
+};
+
+/**
  * Theme palette key for each priority (`theme.palette.priority.<key>`).
  */
 const PRIORITY_PALETTE_KEYS = { Low: 'low', Medium: 'medium', High: 'high' };
