@@ -141,6 +141,38 @@ describe('SubtaskSection', () => {
 		expect(onProgressChange).toHaveBeenLastCalledWith({ done: 0, total: 1 });
 	});
 
+	/* jsdom has no layout, so the cap is read from the styles and the scroll from a stubbed height. */
+	it('scrolls a long list inside the section and shows a newly added subtask', async () => {
+		const many = Array.from({ length: 10 }, (_, i) => subtask(i + 1, `Step ${i + 1}`));
+		const { user } = await renderSection(many);
+		server.use(
+			http.post(apiUrl('/api/subtasks'), () =>
+				HttpResponse.json({ data: subtask(11, 'Step 11') }, { status: 201 })
+			)
+		);
+
+		const list = screen.getByRole('region', { name: 'Subtask list' });
+		expect(getComputedStyle(list).maxHeight).toBe('240px');
+		expect(getComputedStyle(list).overflowY).toBe('auto');
+		/* The add field sits outside the scrolling list, so it stays in view. */
+		expect(list).not.toContainElement(screen.getByRole('textbox', { name: 'New subtask' }));
+
+		let scrollTop = 0;
+		Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 440 });
+		Object.defineProperty(list, 'scrollTop', {
+			configurable: true,
+			get: () => scrollTop,
+			set: (value) => {
+				scrollTop = value;
+			},
+		});
+
+		await user.type(screen.getByRole('textbox', { name: 'New subtask' }), 'Step 11{Enter}');
+
+		await screen.findByRole('checkbox', { name: 'Done: Step 11' });
+		expect(scrollTop).toBe(440);
+	});
+
 	it('ignores a blank new subtask', async () => {
 		const { user } = await renderSection([]);
 

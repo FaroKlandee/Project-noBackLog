@@ -10,6 +10,10 @@
  *   - Type in "Add a subtask…" and press Enter to add one at the end; the
  *     field stays focused for the next. Escape clears a typed title.
  *
+ * Past about six subtasks the list scrolls inside the section rather than
+ * growing the dialog; the progress row and the add field stay in view, and
+ * the list scrolls to the bottom after an add so the new subtask shows.
+ *
  * Every change to the counts is reported through `onProgressChange`, so the
  * board's card can show the new "2/5" without reloading.
  *
@@ -20,7 +24,7 @@
  *               └─ SubtaskProgress
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import {
 	Alert,
@@ -42,6 +46,13 @@ import SubtaskProgress from './SubtaskProgress';
 
 /* Mirrors Subtask.TitleMaxLength (backend-dotnet/Models/Subtask.cs). */
 export const SUBTASK_TITLE_MAX_LENGTH = 500;
+
+/*
+ * The subtask list's height before it scrolls: about six rows (a row is a
+ * 38px checkbox plus 2px spacing), so a long checklist doesn't push the
+ * dialog's other fields out of sight.
+ */
+const SUBTASK_LIST_MAX_HEIGHT = 240;
 
 /**
  * One checklist row: checkbox, title (click to rename) and delete button.
@@ -211,15 +222,30 @@ export default function SubtaskSection({ cardId, onProgressChange }) {
 		}
 	}
 
+	/*
+	 * After an add, show the new subtask at the bottom of the scrolling list.
+	 * Set in handleAdd and consumed once the longer list has rendered.
+	 */
+	const listRef = useRef(null);
+	const scrollToEndRef = useRef(false);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the list grows, read through the ref.
+	useLayoutEffect(() => {
+		if (!scrollToEndRef.current || !listRef.current) return;
+		scrollToEndRef.current = false;
+		listRef.current.scrollTop = listRef.current.scrollHeight;
+	}, [subtasks.length]);
+
 	async function handleAdd() {
 		const title = newTitle.trim();
 		if (title === '' || isAdding) return;
 		setIsAdding(true);
 		setActionError(null);
 		try {
+			scrollToEndRef.current = true;
 			await add(title);
 			setNewTitle('');
 		} catch (err) {
+			scrollToEndRef.current = false;
 			setActionError(err.message);
 		} finally {
 			setIsAdding(false);
@@ -271,7 +297,18 @@ export default function SubtaskSection({ cardId, onProgressChange }) {
 						)}
 
 						{subtasks.length > 0 && (
-							<Stack spacing={0.25}>
+							<Stack
+								ref={listRef}
+								spacing={0.25}
+								component="section"
+								aria-label="Subtask list"
+								sx={{
+									maxHeight: SUBTASK_LIST_MAX_HEIGHT,
+									overflowY: 'auto',
+									overscrollBehavior: 'contain',
+									pr: 0.5,
+								}}
+							>
 								{subtasks.map((subtask) => (
 									<SubtaskRow
 										key={subtask.id}
