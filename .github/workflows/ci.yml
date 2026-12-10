@@ -1,8 +1,9 @@
 # CI — lints the frontend and runs both test suites on every push.
 #
 # Three independent jobs, run in parallel on separate runners:
-#   - backend:  `dotnet test` over backend-tests/ (xUnit, in-memory SQLite —
-#               no Postgres service needed).
+#   - backend:  `dotnet test` over backend-tests/ (xUnit, in-memory SQLite),
+#               plus the Postgres ordering tests, which start their own
+#               Postgres container through the runner's Docker.
 #   - frontend: `pnpm lint` (Biome format + lint), `pnpm test:coverage` (Vitest +
 #               MSW — no backend needed; fails under the coverage thresholds), then `pnpm build` to catch anything
 #               that only breaks the bundle.
@@ -39,8 +40,12 @@ jobs:
           dotnet-version: 10.0.x
 
       # Builds backend-dotnet/ too, via the test project's ProjectReference.
+      # NOBACKLOG_REQUIRE_POSTGRES makes the Postgres tests fail, rather than
+      # skip, if the container can't start, so they can't silently drop out.
       - name: Test
         run: dotnet test backend-tests --logger "console;verbosity=normal"
+        env:
+          NOBACKLOG_REQUIRE_POSTGRES: "1"
 
   frontend:
     name: Frontend lint (Biome) + tests (Vitest) + build

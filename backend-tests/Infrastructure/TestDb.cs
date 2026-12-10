@@ -16,8 +16,9 @@ namespace NoBacklog.Api.Tests.Infrastructure;
  * cascade and referential-integrity tests mean something. It was chosen over a
  * Postgres Testcontainer to keep `dotnet test` free of a Docker dependency.
  *
- * Known gap vs. production: string ordering (Card.Position) uses SQLite's
- * binary collation, not the Postgres database collation.
+ * String ordering (Card.Position) here uses SQLite's binary collation, not
+ * the Postgres database collation; Postgres/PostgresOrderingTests checks that
+ * against a real Postgres when Docker is available.
  *
  * The database lives as long as the open connection, so the connection is held
  * for the lifetime of the test and every context shares it. Use NewContext()
