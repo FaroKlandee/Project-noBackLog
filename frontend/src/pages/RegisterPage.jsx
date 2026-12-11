@@ -11,12 +11,17 @@
  *
  * If the check itself fails the form is shown anyway: the API enforces the
  * policy on register, and its refusal appears above the form like any error.
+ *
+ * An invite link opened while someone is already signed in (say, the admin
+ * who made it, testing it) doesn't skip to that account's boards: it says
+ * who is signed in and who the invite is for, and offers to sign out and
+ * carry on with the form.
  */
 
-import { Box, CircularProgress, Link, Paper, Typography } from '@mui/material';
-import { useEffect, useState } from 'react';
+import { Box, Button, CircularProgress, Link, Paper, Typography } from '@mui/material';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, Link as RouterLink, useSearchParams } from 'react-router';
-import { AuthForm, getSignUpStatus, useAuth } from '../features/auth/index.js';
+import { AuthCard, AuthForm, getSignUpStatus, useAuth } from '../features/auth/index.js';
 
 /** A short message in place of the form, with the way to sign in instead. */
 function SignUpUnavailable({ title, message }) {
@@ -52,8 +57,41 @@ function SignUpUnavailable({ title, message }) {
 	);
 }
 
+/** An invite link opened while signed in as someone else. */
+function SignedInForInvite({ signedInAs, invitedEmail, onSignOut }) {
+	const [signingOut, setSigningOut] = useState(false);
+
+	return (
+		<AuthCard title="You're already signed in">
+			<Typography color="text.secondary">
+				You're signed in as <strong>{signedInAs}</strong>. This invite is for{' '}
+				<strong>{invitedEmail}</strong>.
+			</Typography>
+			<Typography color="text.secondary">
+				Sign out to create the invited account in this browser, or send the link to them to open
+				themselves.
+			</Typography>
+			<Button
+				variant="contained"
+				disabled={signingOut}
+				onClick={() => {
+					setSigningOut(true);
+					onSignOut();
+				}}
+			>
+				Sign out and continue
+			</Button>
+			<Button component={RouterLink} to="/boards">
+				Back to your boards
+			</Button>
+		</AuthCard>
+	);
+}
+
 export default function RegisterPage() {
-	const { register, status: authStatus } = useAuth();
+	const { register, signOut, user, status: authStatus } = useAuth();
+	/* Set once this page creates the account, so the signed-in notice doesn't flash before leaving. */
+	const registeredHere = useRef(false);
 	const [searchParams] = useSearchParams();
 	const invite = searchParams.get('invite');
 	const [signUp, setSignUp] = useState(null);
@@ -68,7 +106,8 @@ export default function RegisterPage() {
 		};
 	}, [invite]);
 
-	if (!signUp) {
+	/* With an invite, wait for the session check too, so a signed-in visitor never sees the form first. */
+	if (!signUp || (invite && authStatus === 'loading')) {
 		return (
 			<Box component="main" sx={{ display: 'flex', justifyContent: 'center', py: 10 }}>
 				<CircularProgress aria-label="Loading…" />
@@ -78,6 +117,12 @@ export default function RegisterPage() {
 
 	const invitedEmail = signUp.invite?.email;
 	const usable = signUp.mode === 'Open' || (signUp.mode === 'InviteOnly' && invitedEmail);
+
+	if (invitedEmail && authStatus === 'signedIn' && !registeredHere.current) {
+		return (
+			<SignedInForInvite signedInAs={user?.email} invitedEmail={invitedEmail} onSignOut={signOut} />
+		);
+	}
 
 	if (!usable) {
 		if (authStatus === 'signedIn') return <Navigate to="/boards" replace />;
@@ -110,7 +155,13 @@ export default function RegisterPage() {
 			passwordHelp="At least 8 characters."
 			initialEmail={invitedEmail ?? ''}
 			notice={invitedEmail ? `You've been invited as ${invitedEmail}.` : undefined}
-			onSubmit={(email, password) => register(email, password, invitedEmail ? invite : null)}
+			onSubmit={(email, password) => {
+				registeredHere.current = true;
+				return register(email, password, invitedEmail ? invite : null).catch((err) => {
+					registeredHere.current = false;
+					throw err;
+				});
+			}}
 			alternative={{ prompt: 'Already have an account?', label: 'Sign in', to: '/login' }}
 		/>
 	);

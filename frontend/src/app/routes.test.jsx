@@ -403,6 +403,56 @@ describe('forgotten password', () => {
 });
 
 describe('signed in', () => {
+	it('skips the create-account page without an invite', async () => {
+		const { router } = renderAt('/register');
+
+		expect(await screen.findByRole('link', { name: 'Sprint 1' })).toBeInTheDocument();
+		expect(router.state.location.pathname).toBe('/boards');
+	});
+
+	it('stops at an invite link to say who is signed in', async () => {
+		signUp = { mode: 'InviteOnly', inviteEmail: 'new@example.com', token: 'good' };
+		const { router } = renderAt('/register?invite=good');
+
+		expect(
+			await screen.findByRole('heading', { name: "You're already signed in" })
+		).toBeInTheDocument();
+		expect(screen.getByText('ada@example.com')).toBeInTheDocument();
+		expect(screen.getByText('new@example.com')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Create account' })).not.toBeInTheDocument();
+		expect(router.state.location.pathname).toBe('/register');
+	});
+
+	it('signs out from an invite link and creates the invited account', async () => {
+		signUp = { mode: 'InviteOnly', inviteEmail: 'new@example.com', token: 'good' };
+		const { user, router } = renderAt('/register?invite=good');
+
+		await user.click(await screen.findByRole('button', { name: 'Sign out and continue' }));
+
+		expect(await screen.findByText("You've been invited as new@example.com.")).toBeInTheDocument();
+		expect(session).toBeNull();
+		expect(screen.getByLabelText(/Email/)).toHaveValue('new@example.com');
+
+		await user.type(screen.getByLabelText(/Password/), PASSWORD);
+		await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+		expect(await screen.findByRole('link', { name: 'Sprint 1' })).toBeInTheDocument();
+		expect(router.state.location.pathname).toBe('/boards');
+		expect(session).toEqual({ email: 'new@example.com' });
+		expect(lastRegister.invite).toBe('good');
+	});
+
+	it('goes back to the boards from an invite link', async () => {
+		signUp = { mode: 'InviteOnly', inviteEmail: 'new@example.com', token: 'good' };
+		const { user, router } = renderAt('/register?invite=good');
+
+		await user.click(await screen.findByRole('link', { name: 'Back to your boards' }));
+
+		expect(await screen.findByRole('link', { name: 'Sprint 1' })).toBeInTheDocument();
+		expect(router.state.location.pathname).toBe('/boards');
+		expect(session).toEqual({ email: 'ada@example.com' });
+	});
+
 	it('skips the sign-in page', async () => {
 		const { router } = renderAt('/login');
 
