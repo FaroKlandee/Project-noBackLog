@@ -2,6 +2,9 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using NoBacklog.Api.Authorization;
@@ -169,7 +172,35 @@ builder.Services.AddCors(options =>
 });
 
 
+/*
+ * Data protection keys sign the session cookie and password reset links. By
+ * default they live in the user profile, which a container loses on every
+ * restart (signing everyone out). DataProtection:KeysDirectory points them at
+ * a persistent folder instead (a volume in deploy/compose.yaml). Keep that
+ * folder private: on Linux the keys are stored unencrypted.
+ */
+builder.Services.AddDataProtection();
+/* Read when the options are first used (not here), like the other settings, so every config source applies. */
+builder.Services.AddOptions<KeyManagementOptions>()
+    .Configure<IConfiguration, ILoggerFactory>((options, config, loggers) =>
+    {
+        var keysDirectory = config["DataProtection:KeysDirectory"];
+        if (!string.IsNullOrWhiteSpace(keysDirectory))
+            options.XmlRepository = new FileSystemXmlRepository(new DirectoryInfo(keysDirectory), loggers);
+    });
+
 var app = builder.Build();
+
+/*
+ * Database:MigrateOnStartup applies pending migrations before serving, so a
+ * deployment needs no separate migration step. Meant for a single API
+ * instance (deploy/compose.yaml); with several, migrate once from outside.
+ */
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+}
 
 app.UseCors("AllowFrontend");
 app.UseAuthentication();
@@ -178,6 +209,16 @@ app.MapControllers();
 
 // Health check route
 app.MapGet("/", () => Results.Ok(new { message = "NoBacklog API is running..." }))
+    .AllowAnonymous();
+
+/*
+ * Readiness for a host or load balancer: 200 when the database answers, 503
+ * when it doesn't. Unlike "/", this proves the API can do real work.
+ */
+app.MapGet("/health", async (AppDbContext db) =>
+        await db.Database.CanConnectAsync()
+            ? Results.Ok(new { status = "healthy" })
+            : Results.Json(new { status = "unhealthy" }, statusCode: StatusCodes.Status503ServiceUnavailable))
     .AllowAnonymous();
 
 app.Run();

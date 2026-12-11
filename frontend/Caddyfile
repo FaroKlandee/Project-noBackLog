@@ -1,0 +1,35 @@
+# One origin for the whole app: the built frontend, with /api (and /health)
+# passed to the API. Same origin means no CORS and a same-site cookie.
+#
+# SITE_ADDRESS is the public domain (e.g. board.example.com): Caddy then gets
+# and renews a Let's Encrypt certificate and redirects http to https. Set it to
+# ":80" for plain http (a local smoke test, or TLS ended by a host in front).
+
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		# Reset and invite links carry tokens in the URL: never send it on.
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	# Caddy adds X-Forwarded-For/-Proto; the API trusts them
+	# (ASPNETCORE_FORWARDEDHEADERS_ENABLED), so cookies are marked Secure.
+	@api path /api/* /health
+	handle @api {
+		reverse_proxy {$API_UPSTREAM:api:8080}
+	}
+
+	handle {
+		root * /srv
+		# Hashed bundle files never change: cache them for a year.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		# Client-side routes (/boards/7, /reset-password, ...) get index.html.
+		try_files {path} /index.html
+		file_server
+	}
+}

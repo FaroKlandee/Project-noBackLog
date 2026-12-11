@@ -1,6 +1,6 @@
 # CI — lints the frontend and runs both test suites on every push.
 #
-# Three independent jobs, run in parallel on separate runners:
+# Four independent jobs, run in parallel on separate runners:
 #   - backend:  `dotnet test` over backend-tests/ (xUnit, in-memory SQLite),
 #               plus the Postgres ordering tests, which start their own
 #               Postgres container through the runner's Docker.
@@ -10,6 +10,8 @@
 #   - e2e:      `pnpm test:e2e` (Playwright, real pointer and keyboard drags in
 #               Chromium against the Vite dev server — the API is stubbed, so no
 #               backend needed).
+#   - docker:   builds the API and web images (deploy/), without pushing them,
+#               so a broken Dockerfile or bundle shows up before a deployment.
 
 name: CI
 
@@ -125,3 +127,25 @@ jobs:
             frontend/playwright-report
             frontend/test-results
           retention-days: 7
+
+  docker:
+    name: Docker images (API + web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build API image
+        run: docker build -t nobacklog-api backend-dotnet
+
+      - name: Build web image
+        run: docker build -t nobacklog-web frontend
+
+      # Checks compose.yaml parses with every required setting given.
+      - name: Check Compose file
+        working-directory: deploy
+        env:
+          SITE_ADDRESS: ":80"
+          PUBLIC_URL: http://localhost
+          POSTGRES_PASSWORD: ci-only
+        run: docker compose config --quiet
