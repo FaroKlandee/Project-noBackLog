@@ -22,12 +22,58 @@ export function login(email, password) {
 	return api.post('/api/auth/login', { email, password });
 }
 
-/** Creates an account and signs it in. */
-export function register(email, password) {
-	return api.post('/api/auth/register', { email, password });
+/**
+ * Creates an account and signs it in. `invite` is the token from an invite
+ * link, needed while sign-up is invite-only; rejects with the server's
+ * message (403) when the sign-up policy refuses.
+ */
+export function register(email, password, invite) {
+	return api.post('/api/auth/register', invite ? { email, password, invite } : { email, password });
+}
+
+/**
+ * Whether the create-account page can be used: `{ mode, invite }`, where
+ * mode is 'Open', 'InviteOnly' or 'Closed', and invite is `{ email }` when
+ * the given token is a usable invite (otherwise null).
+ *
+ * @param {string|null} [invite]
+ * @returns {Promise<{ data: { mode: 'Open'|'InviteOnly'|'Closed', invite: { email: string }|null } }>}
+ */
+export function getSignUpStatus(invite) {
+	const query = invite ? `?invite=${encodeURIComponent(invite)}` : '';
+	return api.get(`/api/auth/sign-up${query}`);
 }
 
 /** Ends the session. */
 export function logout() {
 	return api.post('/api/auth/logout');
+}
+
+/**
+ * Changes the signed-in user's password. Rejects with the server's message
+ * ("Current password is incorrect." or the password rule). The account's
+ * other sessions are signed out; this one stays.
+ */
+export function changePassword(currentPassword, newPassword) {
+	return api.post('/api/auth/change-password', { currentPassword, newPassword });
+}
+
+/**
+ * Asks for a reset link by email. Resolves with the same message whether or
+ * not an account uses the email.
+ *
+ * @returns {Promise<{ message: string }>}
+ */
+export function forgotPassword(email) {
+	return api.post('/api/auth/forgot-password', { email });
+}
+
+/**
+ * Sets a new password from an emailed reset link's user and token. Every
+ * session of the account is signed out; the user then signs in.
+ *
+ * @returns {Promise<{ message: string }>}
+ */
+export function resetPassword(userId, token, newPassword) {
+	return api.post('/api/auth/reset-password', { userId, token, newPassword });
 }

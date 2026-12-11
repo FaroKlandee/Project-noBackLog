@@ -57,6 +57,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
     public DbSet<TimeLog> TimeLogs => Set<TimeLog>();
     public DbSet<Subtask> Subtasks => Set<Subtask>();
     public DbSet<TimeTrackingSettings> TimeTrackingSettings => Set<TimeTrackingSettings>();
+    public DbSet<SignUpSettings> SignUpSettings => Set<SignUpSettings>();
+    public DbSet<Invite> Invites => Set<Invite>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -89,6 +91,32 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
             entity.Property(s => s.MaxEntriesPerCard).HasColumnName("max_entries_per_card");
             entity.Property(s => s.MaxRunningTimers).HasColumnName("max_running_timers");
             entity.Property(s => s.UpdatedAt).HasColumnName("updated_at");
+        });
+
+        /* The sign-up mode: one row at most, like the time-tracking limits. */
+        modelBuilder.Entity<SignUpSettings>(entity =>
+        {
+            entity.ToTable("sign_up_settings", table =>
+                table.HasCheckConstraint("ck_sign_up_settings_single_row", "id = 1"));
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.Id).HasColumnName("id").ValueGeneratedNever();
+            entity.Property(s => s.Mode).HasColumnName("mode").HasConversion<string>().HasMaxLength(20);
+            entity.Property(s => s.UpdatedAt).HasColumnName("updated_at");
+        });
+
+        modelBuilder.Entity<Invite>(entity =>
+        {
+            entity.ToTable("invites");
+            entity.HasKey(i => i.Id);
+            entity.Property(i => i.Id).HasColumnName("id");
+            entity.Property(i => i.Email).HasColumnName("email").HasMaxLength(256).IsRequired();
+            entity.Property(i => i.NormalizedEmail).HasColumnName("normalized_email").HasMaxLength(256).IsRequired();
+            entity.Property(i => i.TokenHash).HasColumnName("token_hash").HasMaxLength(64).IsRequired();
+            entity.Property(i => i.CreatedAt).HasColumnName("created_at");
+            entity.Property(i => i.ExpiresAt).HasColumnName("expires_at");
+            entity.Property(i => i.UsedAt).HasColumnName("used_at");
+            entity.HasIndex(i => i.TokenHash).IsUnique().HasDatabaseName("ix_invites_token_hash");
+            entity.HasIndex(i => i.NormalizedEmail).HasDatabaseName("ix_invites_normalized_email");
         });
 
         // Board

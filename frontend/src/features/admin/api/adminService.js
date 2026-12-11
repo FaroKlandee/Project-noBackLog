@@ -39,3 +39,52 @@ export function getUsers() {
 export function setAdmin(userId, isAdmin) {
 	return api.put(`/api/admin/users/${encodeURIComponent(userId)}/admin`, { isAdmin });
 }
+
+/**
+ * The saved sign-up mode ('Open' until an admin saves one).
+ *
+ * @returns {Promise<{ data: { mode: 'Open'|'InviteOnly'|'Closed' } }>}
+ */
+export function getSignUpSettings() {
+	return api.get('/api/admin/settings/sign-up');
+}
+
+/**
+ * Saves who can create an account. Existing accounts are unaffected.
+ *
+ * @param {'Open'|'InviteOnly'|'Closed'} mode
+ * @returns {Promise<{ data: { mode: 'Open'|'InviteOnly'|'Closed' } }>}
+ */
+export function updateSignUpSettings(mode) {
+	return api.put('/api/admin/settings/sign-up', { mode });
+}
+
+/**
+ * Pending invites (unused and unexpired), newest first. Tokens are never listed.
+ *
+ * @returns {Promise<{ data: { id: number, email: string, createdAt: string, expiresAt: string }[] }>}
+ */
+export function getInvites() {
+	return api.get('/api/admin/invites');
+}
+
+/**
+ * Makes a single-use invite for one email, replacing any pending one for it.
+ * The response is the only time the token is available. Refused with a 409
+ * when an account already has the email.
+ *
+ * @param {string} email
+ * @returns {Promise<{ data: { id: number, email: string, createdAt: string, expiresAt: string, token: string } }>}
+ */
+export function createInvite(email) {
+	return api.post('/api/admin/invites', { email });
+}
+
+/**
+ * Revokes a pending invite, so its link stops working.
+ *
+ * @param {number} id
+ */
+export function revokeInvite(id) {
+	return api.delete(`/api/admin/invites/${id}`);
+}

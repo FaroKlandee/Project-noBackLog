@@ -61,7 +61,24 @@ builder.Services.AddIdentityCore<IdentityUser>(options =>
     })
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<AppDbContext>()
-    .AddSignInManager();
+    .AddSignInManager()
+    .AddDefaultTokenProviders();
+
+/*
+ * Password reset links (AuthController) last an hour. They carry the user's
+ * security stamp, which a reset changes, so each link also works only once.
+ */
+builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
+    options.TokenLifespan = TimeSpan.FromHours(1));
+
+/*
+ * Check every cookie's security stamp on every request (the default is every
+ * 30 minutes), so changing or resetting a password signs out the account's
+ * other sessions at once. One user lookup per request; the Admin policy
+ * already reads the database per request too.
+ */
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+    options.ValidationInterval = TimeSpan.Zero);
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -114,6 +131,13 @@ builder.Services.AddScoped<IAuthorizationHandler, AdminRequirementHandler>();
 builder.Services.Configure<TimeTrackingOptions>(
     builder.Configuration.GetSection(TimeTrackingOptions.SectionName));
 builder.Services.AddScoped<ITimeTrackingSettingsService, TimeTrackingSettingsService>();
+
+/* Sign-up policy: open, invite-only or closed, and the invites (SignUpService). */
+builder.Services.AddScoped<ISignUpService, SignUpService>();
+
+/* Outgoing email: .eml files in a local folder until Email:Smtp:Host is set (EmailService). */
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
+builder.Services.AddSingleton<IEmailService, EmailService>();
 
 // Dependency Injection - Services
 builder.Services.AddScoped<IBoardService, BoardService>();

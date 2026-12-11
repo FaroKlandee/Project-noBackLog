@@ -1,6 +1,7 @@
 /**
  * @fileoverview The signed-in user's menu: an avatar button that opens a menu
- * showing their email, a "Settings" link for admins, and a "Sign out" item.
+ * showing their email, a "Settings" link for admins, "Change password"
+ * (a dialog), and a "Sign out" item.
  * Placed at the right of each page's header.
  */
 
@@ -8,10 +9,12 @@ import { Avatar, Box, Divider, IconButton, Menu, MenuItem, Typography } from '@m
 import { useState } from 'react';
 import { Link as RouterLink } from 'react-router';
 import { useAuth } from '../useAuth';
+import ChangePasswordDialog from './ChangePasswordDialog';
 
 export default function AccountMenu() {
 	const { user, signOut } = useAuth();
 	const [anchor, setAnchor] = useState(null);
+	const [changingPassword, setChangingPassword] = useState(false);
 
 	if (!user) return null;
 
@@ -56,12 +59,21 @@ export default function AccountMenu() {
 				<MenuItem
 					onClick={() => {
 						close();
+						setChangingPassword(true);
+					}}
+				>
+					Change password
+				</MenuItem>
+				<MenuItem
+					onClick={() => {
+						close();
 						signOut();
 					}}
 				>
 					Sign out
 				</MenuItem>
 			</Menu>
+			<ChangePasswordDialog open={changingPassword} onClose={() => setChangingPassword(false)} />
 		</>
 	);
 }

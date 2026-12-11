@@ -14,6 +14,7 @@
  *   NotFoundPage    – Shown for any URL no other route matches.
  *   LoginPage / RegisterPage – Sign-in and create-account pages.
  *   SettingsPage    – Admin-only settings, rendered at /settings.
+ *   ForgotPasswordPage / ResetPasswordPage – Ask for a reset link, and use it.
  */
 
 export { default as BoardsPage } from './BoardsPage';
@@ -22,3 +23,5 @@ export { default as NotFoundPage } from './NotFoundPage';
 export { default as LoginPage } from './LoginPage';
 export { default as RegisterPage } from './RegisterPage';
 export { default as SettingsPage } from './SettingsPage';
+export { default as ForgotPasswordPage } from './ForgotPasswordPage';
+export { default as ResetPasswordPage } from './ResetPasswordPage';

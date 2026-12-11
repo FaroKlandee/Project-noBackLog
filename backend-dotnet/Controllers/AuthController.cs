@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NoBacklog.Api.Data;
 using NoBacklog.Api.Models;
+using NoBacklog.Api.Services.Interfaces;
 
 namespace NoBacklog.Api.Controllers;
 
@@ -16,7 +17,11 @@ namespace NoBacklog.Api.Controllers;
  * 401/403 responses for signed-out requests are in Program.cs.
  *
  * Every other route requires a signed-in user (the fallback policy in
- * Program.cs); register, login and logout opt out with [AllowAnonymous].
+ * Program.cs); register, login, logout, the sign-up check and the two
+ * forgotten-password routes opt out with [AllowAnonymous].
+ *
+ * Whether someone may register is the sign-up policy an admin sets
+ * (SignUpService): open, invite-only or closed.
  */
 [ApiController]
 [Route("api/auth")]
@@ -25,20 +30,55 @@ public class AuthController : ControllerBase
     private readonly UserManager<IdentityUser> _users;
     private readonly SignInManager<IdentityUser> _signIn;
     private readonly AppDbContext _context;
+    private readonly ISignUpService _signUp;
+    private readonly IEmailService _email;
+    private readonly ILogger<AuthController> _logger;
 
-    public AuthController(UserManager<IdentityUser> users, SignInManager<IdentityUser> signIn, AppDbContext context)
+    public const string ForgotPasswordMessage =
+        "If an account uses that email, a reset link is on its way. It works for 1 hour.";
+    public const string InvalidResetLinkMessage =
+        "This reset link is invalid, used or expired. Ask for a new one.";
+
+    public AuthController(UserManager<IdentityUser> users, SignInManager<IdentityUser> signIn, AppDbContext context,
+        ISignUpService signUp, IEmailService email, ILogger<AuthController> logger)
     {
         _users = users;
         _signIn = signIn;
         _context = context;
+        _signUp = signUp;
+        _email = email;
+        _logger = logger;
+    }
+
+    // GET /api/auth/sign-up?invite=TOKEN
+    // What the create-account page needs: { mode, invite: { email } | null }.
+    // mode is Open while there are no accounts yet, since the first one is always allowed.
+    // invite is the email a usable invite token is for, so the page can fill it in.
+    [AllowAnonymous]
+    [HttpGet("sign-up")]
+    public async Task<IActionResult> SignUpStatus([FromQuery] string? invite)
+    {
+        var mode = await _context.Users.AnyAsync() ? await _signUp.GetModeAsync() : SignUpMode.Open;
+        var usable = mode == SignUpMode.Closed ? null : await _signUp.FindUsableInviteAsync(invite);
+
+        return Ok(new
+        {
+            success = true,
+            data = new { mode, invite = usable is null ? null : new { email = usable.Email } },
+        });
     }
 
     // POST /api/auth/register
-    // Creates the account and signs it in.
+    // Body: { email, password, invite? }. Creates the account and signs it in.
+    // 403 when the sign-up policy refuses it (closed, or invite-only without a usable invite for this email).
     [AllowAnonymous]
     [HttpPost("register")]
-    public async Task<IActionResult> Register([FromBody] AuthRequest request)
+    public async Task<IActionResult> Register([FromBody] RegisterRequest request)
     {
+        var decision = await _signUp.DecideAsync(request.Email, request.Invite);
+        if (!decision.Allowed)
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = decision.Message });
+
         var user = new IdentityUser { UserName = request.Email, Email = request.Email };
         var result = await _users.CreateAsync(user, request.Password);
 
@@ -54,6 +94,9 @@ public class AuthController : ControllerBase
             var message = string.Join(" ", result.Errors.Select(e => e.Description));
             return BadRequest(new { success = false, message });
         }
+
+        if (decision.Invite is not null)
+            await _signUp.MarkUsedAsync(decision.Invite);
 
         await ClaimOwnerlessBoardsAsync(user);
         await GrantAdminIfNoneAsync(user);
@@ -105,6 +148,88 @@ public class AuthController : ControllerBase
             return Unauthorized(new { success = false, message = "Sign in to continue." });
 
         return Ok(new { success = true, data = await UserPayloadAsync(user) });
+    }
+
+    // POST /api/auth/change-password
+    // Body: { currentPassword, newPassword }. Keeps this session signed in; the
+    // account's other sessions are signed out (the security stamp changes).
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
+    {
+        var user = await _users.GetUserAsync(User);
+        if (user is null)
+            return Unauthorized(new { success = false, message = "Sign in to continue." });
+
+        var result = await _users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.PasswordMismatch)))
+                return BadRequest(new { success = false, message = "Current password is incorrect." });
+
+            return BadRequest(new { success = false, message = string.Join(" ", result.Errors.Select(e => e.Description)) });
+        }
+
+        await _signIn.RefreshSignInAsync(user);
+        return Ok(new { success = true, message = "Password changed. Your other devices are signed out." });
+    }
+
+    // POST /api/auth/forgot-password
+    // Body: { email }. Emails a reset link when an account has the email. The
+    // answer is the same either way, so it doesn't tell anyone which emails
+    // have accounts (register's 409 still does while sign-up is open).
+    [AllowAnonymous]
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
+    {
+        var user = await _users.FindByEmailAsync(request.Email);
+        if (user is not null)
+        {
+            var token = await _users.GeneratePasswordResetTokenAsync(user);
+            var link = $"{_email.LinkBaseUrl}/reset-password?user={Uri.EscapeDataString(user.Id)}&token={Uri.EscapeDataString(token)}";
+            var body =
+                "Someone asked to reset the password for your noBacklog account.\n\n" +
+                $"Choose a new password here (the link works once, for 1 hour):\n{link}\n\n" +
+                "If it wasn't you, ignore this email: your password stays as it is.\n";
+
+            /* A failed send is logged, not reported: an error here would reveal that the account exists. */
+            try
+            {
+                await _email.SendAsync(user.Email!, "Reset your noBacklog password", body);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Couldn't send the password reset email");
+            }
+        }
+
+        return Ok(new { success = true, message = ForgotPasswordMessage });
+    }
+
+    // POST /api/auth/reset-password
+    // Body: { userId, token, newPassword } (userId and token from the emailed link).
+    // Sets the new password, ends every session of the account and lifts a lockout.
+    // Doesn't sign in: the page sends the user to sign in with the new password.
+    [AllowAnonymous]
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
+    {
+        var user = await _users.FindByIdAsync(request.UserId);
+        if (user is null)
+            return BadRequest(new { success = false, message = InvalidResetLinkMessage });
+
+        var result = await _users.ResetPasswordAsync(user, request.Token, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.InvalidToken)))
+                return BadRequest(new { success = false, message = InvalidResetLinkMessage });
+
+            return BadRequest(new { success = false, message = string.Join(" ", result.Errors.Select(e => e.Description)) });
+        }
+
+        await _users.ResetAccessFailedCountAsync(user);
+        await _users.SetLockoutEndDateAsync(user, null);
+
+        return Ok(new { success = true, message = "Password changed. Sign in with your new password." });
     }
 
     private async Task<object> UserPayloadAsync(IdentityUser user) => new

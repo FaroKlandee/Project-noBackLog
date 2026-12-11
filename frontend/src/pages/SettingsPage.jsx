@@ -1,15 +1,22 @@
 /**
  * @file SettingsPage.jsx
  * @description Admin-only settings page at /settings (RequireAdmin guards the
- * route): the app-wide time-tracking limits, and who is an admin.
+ * route): the app-wide time-tracking limits, who can create an account (and
+ * the invites for it), and who is an admin.
  *
  * Reached from the account menu, which only shows "Settings" to admins.
  */
 
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { Box, Button, Paper, Typography } from '@mui/material';
+import { useState } from 'react';
 import { Link as RouterLink } from 'react-router';
-import { AdminUsers, TimeTrackingSettingsForm } from '../features/admin/index.js';
+import {
+	AdminUsers,
+	InviteManager,
+	SignUpSettingsForm,
+	TimeTrackingSettingsForm,
+} from '../features/admin/index.js';
 import { AccountMenu } from '../features/auth/index.js';
 
 /** A titled card around one settings section. */
@@ -25,6 +32,8 @@ function Section({ id, title, children }) {
 }
 
 export default function SettingsPage() {
+	const [signUpMode, setSignUpMode] = useState(null);
+
 	return (
 		<Box
 			component="main"
@@ -52,6 +61,19 @@ export default function SettingsPage() {
 
 			<Section id="settings-time-tracking" title="Time tracking">
 				<TimeTrackingSettingsForm />
+			</Section>
+
+			<Section id="settings-sign-up" title="Sign-up">
+				<SignUpSettingsForm onChange={setSignUpMode} />
+				<Typography
+					id="settings-invites"
+					variant="subtitle1"
+					component="h3"
+					sx={{ fontWeight: 600, mt: 3, mb: 1 }}
+				>
+					Invites
+				</Typography>
+				<InviteManager mode={signUpMode} />
 			</Section>
 
 			<Section id="settings-admins" title="Admins">
