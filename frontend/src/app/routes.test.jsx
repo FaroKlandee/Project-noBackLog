@@ -300,6 +300,108 @@ describe('signing in', () => {
 	});
 });
 
+describe('forgotten password', () => {
+	let lastForgot;
+	let lastReset;
+
+	beforeEach(() => {
+		session = null;
+		lastForgot = null;
+		lastReset = null;
+		server.use(
+			http.post(apiUrl('/api/auth/forgot-password'), async ({ request }) => {
+				lastForgot = await request.json();
+				return HttpResponse.json({ success: true, message: 'A reset link is on its way.' });
+			}),
+			http.post(apiUrl('/api/auth/reset-password'), async ({ request }) => {
+				lastReset = await request.json();
+				if (lastReset.token !== 'good') {
+					return HttpResponse.json(
+						{ success: false, message: 'This reset link is invalid, used or expired.' },
+						{ status: 400 }
+					);
+				}
+				return HttpResponse.json({
+					success: true,
+					message: 'Password changed. Sign in with your new password.',
+				});
+			})
+		);
+	});
+
+	it('asks for a reset link from the sign-in page', async () => {
+		const { user } = renderAt('/login');
+
+		await user.click(await screen.findByRole('link', { name: 'Forgot password?' }));
+		expect(screen.getByRole('heading', { name: 'Reset your password' })).toBeInTheDocument();
+		const send = screen.getByRole('button', { name: 'Send reset link' });
+		expect(send).toBeDisabled();
+
+		await user.type(screen.getByLabelText(/Email/), ' ada@example.com ');
+		await user.click(send);
+
+		expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument();
+		expect(screen.getByText('A reset link is on its way.')).toBeInTheDocument();
+		expect(lastForgot).toEqual({ email: 'ada@example.com' });
+
+		await user.click(screen.getByRole('link', { name: 'Sign in' }));
+		expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+	});
+
+	it("shows the server's message when asking fails", async () => {
+		server.use(
+			http.post(apiUrl('/api/auth/forgot-password'), () =>
+				HttpResponse.json(
+					{ success: false, message: 'Enter a valid email address.' },
+					{ status: 400 }
+				)
+			)
+		);
+		const { user } = renderAt('/forgot-password');
+
+		await user.type(await screen.findByLabelText(/Email/), 'nope');
+		await user.click(screen.getByRole('button', { name: 'Send reset link' }));
+
+		expect(await screen.findByText('Enter a valid email address.')).toBeInTheDocument();
+	});
+
+	it('sets a new password from the link, then asks to sign in', async () => {
+		const { user, router } = renderAt('/reset-password?user=u%2B1&token=good');
+
+		await user.type(await screen.findByLabelText(/New password/), PASSWORD);
+		await user.click(screen.getByRole('button', { name: 'Set new password' }));
+
+		expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+		expect(
+			screen.getByText('Password changed. Sign in with your new password.')
+		).toBeInTheDocument();
+		expect(router.state.location.pathname).toBe('/login');
+		expect(lastReset).toEqual({ userId: 'u+1', token: 'good', newPassword: PASSWORD });
+	});
+
+	it("shows an invalid link's message and offers a new link", async () => {
+		const { user } = renderAt('/reset-password?user=u1&token=stale');
+
+		await user.type(await screen.findByLabelText(/New password/), PASSWORD);
+		await user.click(screen.getByRole('button', { name: 'Set new password' }));
+
+		expect(
+			await screen.findByText('This reset link is invalid, used or expired.')
+		).toBeInTheDocument();
+		await user.click(screen.getByRole('link', { name: 'Ask for a new reset link' }));
+		expect(screen.getByRole('heading', { name: 'Reset your password' })).toBeInTheDocument();
+	});
+
+	it('says a link without its token is incomplete', async () => {
+		renderAt('/reset-password?user=u1');
+
+		expect(
+			await screen.findByRole('heading', { name: 'Reset link incomplete' })
+		).toBeInTheDocument();
+		expect(screen.queryByLabelText(/New password/)).not.toBeInTheDocument();
+	});
+});
+
 describe('signed in', () => {
 	it('skips the sign-in page', async () => {
 		const { router } = renderAt('/login');
@@ -317,6 +419,17 @@ describe('signed in', () => {
 		expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
 		expect(router.state.location.pathname).toBe('/login');
 		expect(session).toBeNull();
+	});
+
+	it('opens the change-password dialog from the account menu', async () => {
+		const { user } = renderAt('/boards');
+
+		await user.click(await screen.findByRole('button', { name: 'Account' }));
+		await user.click(screen.getByRole('menuitem', { name: 'Change password' }));
+
+		expect(await screen.findByRole('dialog', { name: 'Change password' })).toBeInTheDocument();
+		await user.click(screen.getByRole('button', { name: 'Cancel' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 	});
 
 	it('signs out locally even when the sign-out request fails', async () => {

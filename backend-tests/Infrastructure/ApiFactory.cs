@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NoBacklog.Api.Data;
+using NoBacklog.Api.Services.Interfaces;
 
 namespace NoBacklog.Api.Tests.Infrastructure;
 
@@ -37,6 +38,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public TestDb Db { get; } = new();
 
+    /* Every email the API sent during the test (none leave the process). */
+    public FakeEmailService Emails { get; } = new();
+
     public ApiFactory(int? maxEntriesPerCard = null, int? maxRunningTimers = null)
     {
         if (maxEntriesPerCard is { } entries)
@@ -56,6 +60,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>(options => options.UseSqlite(Db.Connection));
+
+            services.RemoveAll<IEmailService>();
+            services.AddSingleton<IEmailService>(Emails);
 
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { })

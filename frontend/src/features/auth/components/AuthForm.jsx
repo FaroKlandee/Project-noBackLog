@@ -28,6 +28,8 @@ import { useAuth } from '../useAuth';
  * @param {string} [props.initialEmail] - Starting value of the email field
  *   (an invite's address).
  * @param {import('react').ReactNode} [props.notice] - Shown under the heading.
+ * @param {{ label: string, to: string }} [props.passwordLink] - A link under
+ *   the password field ("Forgot password?").
  */
 export default function AuthForm({
 	title,
@@ -38,6 +40,7 @@ export default function AuthForm({
 	alternative,
 	initialEmail = '',
 	notice,
+	passwordLink,
 }) {
 	const { status } = useAuth();
 	const location = useLocation();
@@ -116,6 +119,16 @@ export default function AuthForm({
 					autoFocus={Boolean(initialEmail)}
 					fullWidth
 				/>
+				{passwordLink && (
+					<Link
+						component={RouterLink}
+						to={passwordLink.to}
+						variant="body2"
+						sx={{ alignSelf: 'flex-end', mt: -1 }}
+					>
+						{passwordLink.label}
+					</Link>
+				)}
 
 				<Button
 					type="submit"

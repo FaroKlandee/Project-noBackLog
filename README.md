@@ -269,10 +269,22 @@ POST   /auth/register   - Create an account and sign it in (body: { email, passw
 POST   /auth/login      - Sign in (body: { email, password }; 401 on a wrong password, and after 5 failures the account locks for 5 minutes)
 POST   /auth/logout     - Sign out
 GET    /auth/me         - The signed-in user ({ email, isAdmin }); 401 when signed out
+POST   /auth/change-password - Change the signed-in user's password (body: { currentPassword, newPassword }; 400 if the current one is wrong); signs out the account's other sessions
+POST   /auth/forgot-password - Email a reset link (body: { email }); the same answer whether or not an account has the email
+POST   /auth/reset-password  - Set a new password from the link (body: { userId, token, newPassword }; 400 for an invalid, used or expired link); signs out every session and lifts a lockout
 ```
 Accounts are ASP.NET Identity users in Postgres; the session is an HttpOnly, SameSite=Lax cookie (`nobacklog.auth`, 14 days, sliding). Passwords need at least 8 characters and no particular character classes.
 
 **Sign-up policy.** An admin chooses who can create an account: `Open` (anyone, the default), `InviteOnly` (only with an invite link for that email) or `Closed` (nobody, invite links included). The very first account is always allowed, so a new installation can get its admin. An invite is a single-use link (`/register?invite=TOKEN`) for one email that lasts 7 days; only a SHA-256 hash of the token is stored, so the link is shown once, to the admin who made it. Making another invite for the same email replaces the old link. Existing accounts sign in whatever the mode.
+
+**Passwords and email.** A signed-in user changes their password from the account menu; anyone can ask for a reset link from the sign-in page ("Forgot password?"). Reset links work once, for 1 hour. Every request re-checks the session cookie's security stamp, so a change or reset signs out the account's other sessions at once. Emails are plain text through `EmailService`: with no `Email:Smtp:Host` configured they are written as `.eml` files to `backend-dotnet/emails/` (gitignored; open one in a mail app or text editor), so development needs no mail account. Settings, all optional:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `Email:From` | `noBacklog <no-reply@nobacklog.local>` | Sender |
+| `Email:LinkBaseUrl` | `http://localhost:5173` | The frontend's address, for links in emails |
+| `Email:PickupDirectory` | `emails` | Folder for `.eml` files while no SMTP host is set |
+| `Email:Smtp:Host`, `Port`, `EnableSsl`, `Username`, `Password` | empty, 587, true | Send through this SMTP server instead (set at deployment) |
 
 Every other endpoint requires a signed-in user and answers `401` in the usual envelope otherwise. Each board belongs to the user who created it, and a user only sees and changes their own boards and the lists, cards and time logs under them; anything else answers `404`, as if it didn't exist (global query filters in `AppDbContext`). Boards created before accounts existed belong to the **first account registered**.
 
@@ -670,7 +682,7 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 ### Next release
 - [x] Optional Postgres Testcontainers run to verify `Position` ordering under the real collation: ranks sort in string order under `en_US.utf8`, and every migration applies on Postgres 18
 - [x] Sign-up policy: an admin chooses whether new accounts are open, invite-only or closed, and makes single-use invite links on `/settings` (migration `AddSignUpPolicy`)
-- [ ] Change password, and reset a forgotten one by email (before deployment)
+- [x] Change password, and reset a forgotten one by email: single-use, 1-hour links; emails written to a local folder until an SMTP host is configured
 
 ### Future Features
 - [x] User authentication: email-and-password accounts (ASP.NET Identity, cookie session), sign-in and create-account pages, an account menu with sign-out, and boards owned by their creator

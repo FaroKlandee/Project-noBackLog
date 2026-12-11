@@ -9,6 +9,8 @@
  * Route map:
  *   /login              → LoginPage       (signed out only)
  *   /register           → RegisterPage    (signed out only)
+ *   /forgot-password    → ForgotPasswordPage (ask for a reset link)
+ *   /reset-password     → ResetPasswordPage  (choose a new password from the link)
  *   /                   → redirect to /boards          ┐
  *   /boards             → BoardsPage      (listing)    ├ signed in only (RequireAuth)
  *   /boards/:boardId    → BoardDetailPage (one board)  ┘
@@ -36,9 +38,11 @@ import { AuthProvider, RequireAuth } from '../features/auth/index.js';
 import {
 	BoardDetailPage,
 	BoardsPage,
+	ForgotPasswordPage,
 	LoginPage,
 	NotFoundPage,
 	RegisterPage,
+	ResetPasswordPage,
 	SettingsPage,
 } from '../pages/index';
 
@@ -66,6 +70,8 @@ const routes = [
 		children: [
 			{ path: '/login', element: <LoginPage /> },
 			{ path: '/register', element: <RegisterPage /> },
+			{ path: '/forgot-password', element: <ForgotPasswordPage /> },
+			{ path: '/reset-password', element: <ResetPasswordPage /> },
 			{
 				/*
 				 * Signed-in pages. RequireAuth sends a signed-out visitor to

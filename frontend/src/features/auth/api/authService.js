@@ -48,3 +48,32 @@ export function getSignUpStatus(invite) {
 export function logout() {
 	return api.post('/api/auth/logout');
 }
+
+/**
+ * Changes the signed-in user's password. Rejects with the server's message
+ * ("Current password is incorrect." or the password rule). The account's
+ * other sessions are signed out; this one stays.
+ */
+export function changePassword(currentPassword, newPassword) {
+	return api.post('/api/auth/change-password', { currentPassword, newPassword });
+}
+
+/**
+ * Asks for a reset link by email. Resolves with the same message whether or
+ * not an account uses the email.
+ *
+ * @returns {Promise<{ message: string }>}
+ */
+export function forgotPassword(email) {
+	return api.post('/api/auth/forgot-password', { email });
+}
+
+/**
+ * Sets a new password from an emailed reset link's user and token. Every
+ * session of the account is signed out; the user then signs in.
+ *
+ * @returns {Promise<{ message: string }>}
+ */
+export function resetPassword(userId, token, newPassword) {
+	return api.post('/api/auth/reset-password', { userId, token, newPassword });
+}
