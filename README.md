@@ -661,6 +661,8 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 
 ### Next release
 - [x] Optional Postgres Testcontainers run to verify `Position` ordering under the real collation: ranks sort in string order under `en_US.utf8`, and every migration applies on Postgres 18
+- [ ] Sign-up policy: an admin chooses whether new accounts are open, invite-only or closed (before deployment)
+- [ ] Change password, and reset a forgotten one by email (before deployment)
 
 ### Future Features
 - [x] User authentication: email-and-password accounts (ASP.NET Identity, cookie session), sign-in and create-account pages, an account menu with sign-out, and boards owned by their creator
