@@ -115,6 +115,9 @@ builder.Services.Configure<TimeTrackingOptions>(
     builder.Configuration.GetSection(TimeTrackingOptions.SectionName));
 builder.Services.AddScoped<ITimeTrackingSettingsService, TimeTrackingSettingsService>();
 
+/* Sign-up policy: open, invite-only or closed, and the invites (SignUpService). */
+builder.Services.AddScoped<ISignUpService, SignUpService>();
+
 // Dependency Injection - Services
 builder.Services.AddScoped<IBoardService, BoardService>();
 builder.Services.AddScoped<IListService, ListService>();

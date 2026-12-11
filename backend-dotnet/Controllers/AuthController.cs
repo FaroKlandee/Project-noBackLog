@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NoBacklog.Api.Data;
 using NoBacklog.Api.Models;
+using NoBacklog.Api.Services.Interfaces;
 
 namespace NoBacklog.Api.Controllers;
 
@@ -16,7 +17,11 @@ namespace NoBacklog.Api.Controllers;
  * 401/403 responses for signed-out requests are in Program.cs.
  *
  * Every other route requires a signed-in user (the fallback policy in
- * Program.cs); register, login and logout opt out with [AllowAnonymous].
+ * Program.cs); register, login, logout and the sign-up check opt out with
+ * [AllowAnonymous].
+ *
+ * Whether someone may register is the sign-up policy an admin sets
+ * (SignUpService): open, invite-only or closed.
  */
 [ApiController]
 [Route("api/auth")]
@@ -25,20 +30,45 @@ public class AuthController : ControllerBase
     private readonly UserManager<IdentityUser> _users;
     private readonly SignInManager<IdentityUser> _signIn;
     private readonly AppDbContext _context;
+    private readonly ISignUpService _signUp;
 
-    public AuthController(UserManager<IdentityUser> users, SignInManager<IdentityUser> signIn, AppDbContext context)
+    public AuthController(UserManager<IdentityUser> users, SignInManager<IdentityUser> signIn, AppDbContext context, ISignUpService signUp)
     {
         _users = users;
         _signIn = signIn;
         _context = context;
+        _signUp = signUp;
+    }
+
+    // GET /api/auth/sign-up?invite=TOKEN
+    // What the create-account page needs: { mode, invite: { email } | null }.
+    // mode is Open while there are no accounts yet, since the first one is always allowed.
+    // invite is the email a usable invite token is for, so the page can fill it in.
+    [AllowAnonymous]
+    [HttpGet("sign-up")]
+    public async Task<IActionResult> SignUpStatus([FromQuery] string? invite)
+    {
+        var mode = await _context.Users.AnyAsync() ? await _signUp.GetModeAsync() : SignUpMode.Open;
+        var usable = mode == SignUpMode.Closed ? null : await _signUp.FindUsableInviteAsync(invite);
+
+        return Ok(new
+        {
+            success = true,
+            data = new { mode, invite = usable is null ? null : new { email = usable.Email } },
+        });
     }
 
     // POST /api/auth/register
-    // Creates the account and signs it in.
+    // Body: { email, password, invite? }. Creates the account and signs it in.
+    // 403 when the sign-up policy refuses it (closed, or invite-only without a usable invite for this email).
     [AllowAnonymous]
     [HttpPost("register")]
-    public async Task<IActionResult> Register([FromBody] AuthRequest request)
+    public async Task<IActionResult> Register([FromBody] RegisterRequest request)
     {
+        var decision = await _signUp.DecideAsync(request.Email, request.Invite);
+        if (!decision.Allowed)
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = decision.Message });
+
         var user = new IdentityUser { UserName = request.Email, Email = request.Email };
         var result = await _users.CreateAsync(user, request.Password);
 
@@ -54,6 +84,9 @@ public class AuthController : ControllerBase
             var message = string.Join(" ", result.Errors.Select(e => e.Description));
             return BadRequest(new { success = false, message });
         }
+
+        if (decision.Invite is not null)
+            await _signUp.MarkUsedAsync(decision.Invite);
 
         await ClaimOwnerlessBoardsAsync(user);
         await GrantAdminIfNoneAsync(user);

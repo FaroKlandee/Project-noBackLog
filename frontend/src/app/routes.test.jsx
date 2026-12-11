@@ -22,6 +22,8 @@ import { routes } from './routes';
 const PASSWORD = 'correct horse';
 
 let session;
+let signUp;
+let lastRegister;
 
 /** Mount the app's routes at `path`; returns the router to read its location. */
 function renderAt(path) {
@@ -35,8 +37,18 @@ const signedOut = () =>
 
 beforeEach(() => {
 	session = { email: 'ada@example.com' };
+	signUp = { mode: 'Open', inviteEmail: null, token: null };
+	lastRegister = null;
 
 	server.use(
+		http.get(apiUrl('/api/auth/sign-up'), ({ request }) => {
+			const token = new URL(request.url).searchParams.get('invite');
+			const valid = token && token === signUp.token && signUp.mode !== 'Closed';
+			return HttpResponse.json({
+				success: true,
+				data: { mode: signUp.mode, invite: valid ? { email: signUp.inviteEmail } : null },
+			});
+		}),
 		http.get(apiUrl('/api/auth/me'), () =>
 			session ? HttpResponse.json({ success: true, data: session }) : signedOut()
 		),
@@ -52,7 +64,14 @@ beforeEach(() => {
 			return HttpResponse.json({ success: true, data: session });
 		}),
 		http.post(apiUrl('/api/auth/register'), async ({ request }) => {
-			const { email } = await request.json();
+			lastRegister = await request.json();
+			if (signUp.mode !== 'Open' && lastRegister.invite !== signUp.token) {
+				return HttpResponse.json(
+					{ success: false, message: 'Sign-up is by invitation only.' },
+					{ status: 403 }
+				);
+			}
+			const { email } = lastRegister;
 			session = { email };
 			return HttpResponse.json({ success: true, data: session }, { status: 201 });
 		}),
@@ -176,7 +195,7 @@ describe('signing in', () => {
 		const { user, router } = renderAt('/login');
 
 		await user.click(await screen.findByRole('link', { name: 'Create one' }));
-		expect(screen.getByRole('heading', { name: 'Create your account' })).toBeInTheDocument();
+		expect(await screen.findByRole('heading', { name: 'Create your account' })).toBeInTheDocument();
 		expect(screen.getByText('At least 8 characters.')).toBeInTheDocument();
 
 		await user.type(screen.getByLabelText(/Email/), 'new@example.com');
@@ -185,6 +204,91 @@ describe('signing in', () => {
 
 		expect(await screen.findByRole('link', { name: 'Sprint 1' })).toBeInTheDocument();
 		expect(router.state.location.pathname).toBe('/boards');
+	});
+
+	it('says sign-up is closed instead of showing the form', async () => {
+		signUp.mode = 'Closed';
+		const { user } = renderAt('/register');
+
+		expect(await screen.findByRole('heading', { name: 'Sign-up is closed' })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Create account' })).not.toBeInTheDocument();
+
+		await user.click(screen.getByRole('link', { name: 'Sign in' }));
+		expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+	});
+
+	it('asks for an invite link while sign-up is invite-only', async () => {
+		signUp.mode = 'InviteOnly';
+		renderAt('/register');
+
+		expect(
+			await screen.findByRole('heading', { name: 'Sign-up is by invitation' })
+		).toBeInTheDocument();
+		expect(
+			screen.getByText('Ask an admin for an invite link to create an account.')
+		).toBeInTheDocument();
+	});
+
+	it('says an unusable invite link is invalid', async () => {
+		signUp = { mode: 'InviteOnly', inviteEmail: 'new@example.com', token: 'good' };
+		renderAt('/register?invite=stale');
+
+		expect(
+			await screen.findByText(
+				'This invite link is invalid, used or expired. Ask an admin for a new one.'
+			)
+		).toBeInTheDocument();
+	});
+
+	it('creates an account from an invite link, with the email filled in', async () => {
+		signUp = { mode: 'InviteOnly', inviteEmail: 'new@example.com', token: 'good' };
+		const { user, router } = renderAt('/register?invite=good');
+
+		expect(await screen.findByText("You've been invited as new@example.com.")).toBeInTheDocument();
+		expect(screen.getByLabelText(/Email/)).toHaveValue('new@example.com');
+		expect(screen.getByLabelText(/Password/)).toHaveFocus();
+
+		await user.type(screen.getByLabelText(/Password/), PASSWORD);
+		await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+		expect(await screen.findByRole('link', { name: 'Sprint 1' })).toBeInTheDocument();
+		expect(router.state.location.pathname).toBe('/boards');
+		expect(lastRegister).toEqual({ email: 'new@example.com', password: PASSWORD, invite: 'good' });
+	});
+
+	it('sends no invite when signing up openly', async () => {
+		const { user } = renderAt('/register?invite=unknown');
+
+		await user.type(await screen.findByLabelText(/Email/), 'new@example.com');
+		await user.type(screen.getByLabelText(/Password/), PASSWORD);
+		await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+		await screen.findByRole('link', { name: 'Sprint 1' });
+		expect(lastRegister).toEqual({ email: 'new@example.com', password: PASSWORD });
+	});
+
+	it("shows the server's refusal above the form", async () => {
+		const { user } = renderAt('/register');
+		await screen.findByLabelText(/Email/);
+		signUp.mode = 'InviteOnly';
+
+		await user.type(screen.getByLabelText(/Email/), 'new@example.com');
+		await user.type(screen.getByLabelText(/Password/), PASSWORD);
+		await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+		expect(await screen.findByText('Sign-up is by invitation only.')).toBeInTheDocument();
+		expect(screen.getByLabelText(/Email/)).toHaveValue('new@example.com');
+	});
+
+	it('shows the form if the sign-up check fails', async () => {
+		server.use(
+			http.get(apiUrl('/api/auth/sign-up'), () =>
+				HttpResponse.json({ success: false, message: 'Down' }, { status: 500 })
+			)
+		);
+		renderAt('/register');
+
+		expect(await screen.findByRole('heading', { name: 'Create your account' })).toBeInTheDocument();
 	});
 
 	it('links from account creation back to signing in', async () => {
@@ -264,6 +368,10 @@ describe('admin settings', () => {
 				HttpResponse.json({ data: { maxEntriesPerCard: 5, maxRunningTimers: 2 } })
 			),
 			http.get(apiUrl('/api/admin/users'), () => HttpResponse.json({ data: accounts })),
+			http.get(apiUrl('/api/admin/settings/sign-up'), () =>
+				HttpResponse.json({ data: { mode: 'Open' } })
+			),
+			http.get(apiUrl('/api/admin/invites'), () => HttpResponse.json({ data: [] })),
 			http.put(apiUrl('/api/admin/users/:id/admin'), async ({ params, request }) => {
 				const { isAdmin } = await request.json();
 				accounts = accounts.map((a) => (a.id === params.id ? { ...a, isAdmin } : a));

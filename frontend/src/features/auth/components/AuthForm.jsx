@@ -25,6 +25,9 @@ import { useAuth } from '../useAuth';
  * @param {(email: string, password: string) => Promise<void>} props.onSubmit
  * @param {{ prompt: string, label: string, to: string }} props.alternative -
  *   The link to the other page ("No account yet? Create one").
+ * @param {string} [props.initialEmail] - Starting value of the email field
+ *   (an invite's address).
+ * @param {import('react').ReactNode} [props.notice] - Shown under the heading.
  */
 export default function AuthForm({
 	title,
@@ -33,11 +36,13 @@ export default function AuthForm({
 	passwordHelp,
 	onSubmit,
 	alternative,
+	initialEmail = '',
+	notice,
 }) {
 	const { status } = useAuth();
 	const location = useLocation();
 	const navigate = useNavigate();
-	const [email, setEmail] = useState('');
+	const [email, setEmail] = useState(initialEmail);
 	const [password, setPassword] = useState('');
 	const [error, setError] = useState(null);
 	const [submitting, setSubmitting] = useState(false);
@@ -86,6 +91,8 @@ export default function AuthForm({
 					{title}
 				</Typography>
 
+				{notice && <Alert severity="info">{notice}</Alert>}
+
 				{error && <Alert severity="error">{error}</Alert>}
 
 				<TextField
@@ -95,7 +102,7 @@ export default function AuthForm({
 					value={email}
 					onChange={(event) => setEmail(event.target.value)}
 					required
-					autoFocus
+					autoFocus={!initialEmail}
 					fullWidth
 				/>
 				<TextField
@@ -106,6 +113,7 @@ export default function AuthForm({
 					onChange={(event) => setPassword(event.target.value)}
 					helperText={passwordHelp}
 					required
+					autoFocus={Boolean(initialEmail)}
 					fullWidth
 				/>
 

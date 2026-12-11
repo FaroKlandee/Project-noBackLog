@@ -22,9 +22,26 @@ export function login(email, password) {
 	return api.post('/api/auth/login', { email, password });
 }
 
-/** Creates an account and signs it in. */
-export function register(email, password) {
-	return api.post('/api/auth/register', { email, password });
+/**
+ * Creates an account and signs it in. `invite` is the token from an invite
+ * link, needed while sign-up is invite-only; rejects with the server's
+ * message (403) when the sign-up policy refuses.
+ */
+export function register(email, password, invite) {
+	return api.post('/api/auth/register', invite ? { email, password, invite } : { email, password });
+}
+
+/**
+ * Whether the create-account page can be used: `{ mode, invite }`, where
+ * mode is 'Open', 'InviteOnly' or 'Closed', and invite is `{ email }` when
+ * the given token is a usable invite (otherwise null).
+ *
+ * @param {string|null} [invite]
+ * @returns {Promise<{ data: { mode: 'Open'|'InviteOnly'|'Closed', invite: { email: string }|null } }>}
+ */
+export function getSignUpStatus(invite) {
+	const query = invite ? `?invite=${encodeURIComponent(invite)}` : '';
+	return api.get(`/api/auth/sign-up${query}`);
 }
 
 /** Ends the session. */

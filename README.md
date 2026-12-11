@@ -264,18 +264,26 @@ Production: TBD
 
 ### Auth Endpoints
 ```
-POST   /auth/register   - Create an account and sign it in (body: { email, password }; 409 if the email is taken)
+GET    /auth/sign-up    - Whether accounts can be created ({ mode, invite }; ?invite=TOKEN fills invite with { email } when the token is usable)
+POST   /auth/register   - Create an account and sign it in (body: { email, password, invite? }; 409 if the email is taken, 403 if the sign-up policy refuses)
 POST   /auth/login      - Sign in (body: { email, password }; 401 on a wrong password, and after 5 failures the account locks for 5 minutes)
 POST   /auth/logout     - Sign out
 GET    /auth/me         - The signed-in user ({ email, isAdmin }); 401 when signed out
 ```
 Accounts are ASP.NET Identity users in Postgres; the session is an HttpOnly, SameSite=Lax cookie (`nobacklog.auth`, 14 days, sliding). Passwords need at least 8 characters and no particular character classes.
 
+**Sign-up policy.** An admin chooses who can create an account: `Open` (anyone, the default), `InviteOnly` (only with an invite link for that email) or `Closed` (nobody, invite links included). The very first account is always allowed, so a new installation can get its admin. An invite is a single-use link (`/register?invite=TOKEN`) for one email that lasts 7 days; only a SHA-256 hash of the token is stored, so the link is shown once, to the admin who made it. Making another invite for the same email replaces the old link. Existing accounts sign in whatever the mode.
+
 Every other endpoint requires a signed-in user and answers `401` in the usual envelope otherwise. Each board belongs to the user who created it, and a user only sees and changes their own boards and the lists, cards and time logs under them; anything else answers `404`, as if it didn't exist (global query filters in `AppDbContext`). Boards created before accounts existed belong to the **first account registered**.
 
 ### Admin Endpoints
 ```
 PUT    /admin/settings/time-tracking - Save the time-tracking limits for everyone (body: { maxEntriesPerCard: 1–100, maxRunningTimers: 1–20 })
+GET    /admin/settings/sign-up       - The saved sign-up mode ({ mode }: Open, InviteOnly or Closed)
+PUT    /admin/settings/sign-up       - Save the sign-up mode (body: { mode })
+GET    /admin/invites                - Pending invites, newest first ({ id, email, createdAt, expiresAt }[]; never the token)
+POST   /admin/invites                - Make an invite (body: { email }; 201 with the token, shown only here; 409 if an account has the email)
+DELETE /admin/invites/:id            - Revoke a pending invite (404 if there is none)
 GET    /admin/users                  - Every account by email ({ id, email, isAdmin }[])
 PUT    /admin/users/:id/admin        - Grant or revoke the Admin role (body: { isAdmin }; 409 for the last admin, 404 for an unknown user)
 ```
@@ -661,7 +669,7 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 
 ### Next release
 - [x] Optional Postgres Testcontainers run to verify `Position` ordering under the real collation: ranks sort in string order under `en_US.utf8`, and every migration applies on Postgres 18
-- [ ] Sign-up policy: an admin chooses whether new accounts are open, invite-only or closed (before deployment)
+- [x] Sign-up policy: an admin chooses whether new accounts are open, invite-only or closed, and makes single-use invite links on `/settings` (migration `AddSignUpPolicy`)
 - [ ] Change password, and reset a forgotten one by email (before deployment)
 
 ### Future Features

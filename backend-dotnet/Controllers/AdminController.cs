@@ -10,7 +10,8 @@ using NoBacklog.Api.Services.Interfaces;
 namespace NoBacklog.Api.Controllers;
 
 /*
- * Admin-only routes: the app-wide time-tracking limits and who is an admin.
+ * Admin-only routes: the app-wide time-tracking limits, the sign-up policy
+ * and its invites, and who is an admin.
  *
  * Every route needs the "Admin" policy (Program.cs): signed out → 401,
  * signed in without the Admin role → 403, both in the usual envelope.
@@ -25,12 +26,14 @@ public class AdminController : ControllerBase
     private readonly UserManager<IdentityUser> _users;
     private readonly AppDbContext _context;
     private readonly ITimeTrackingSettingsService _settings;
+    private readonly ISignUpService _signUp;
 
-    public AdminController(UserManager<IdentityUser> users, AppDbContext context, ITimeTrackingSettingsService settings)
+    public AdminController(UserManager<IdentityUser> users, AppDbContext context, ITimeTrackingSettingsService settings, ISignUpService signUp)
     {
         _users = users;
         _context = context;
         _settings = settings;
+        _signUp = signUp;
     }
 
     // PUT /api/admin/settings/time-tracking
@@ -40,6 +43,56 @@ public class AdminController : ControllerBase
     {
         var limits = await _settings.UpdateAsync(request.MaxEntriesPerCard, request.MaxRunningTimers);
         return Ok(new { success = true, message = "Time-tracking limits saved.", data = limits });
+    }
+
+    // GET /api/admin/settings/sign-up
+    // The saved mode: { mode } (Open until an admin saves one).
+    [HttpGet("settings/sign-up")]
+    public async Task<IActionResult> GetSignUpSettings() =>
+        Ok(new { success = true, data = new { mode = await _signUp.GetModeAsync() } });
+
+    // PUT /api/admin/settings/sign-up
+    // Body: { mode }: "Open", "InviteOnly" or "Closed". Existing accounts are unaffected.
+    [HttpPut("settings/sign-up")]
+    public async Task<IActionResult> UpdateSignUpSettings([FromBody] SignUpSettingsRequest request)
+    {
+        var mode = await _signUp.SetModeAsync(request.Mode!.Value);
+        return Ok(new { success = true, message = "Sign-up setting saved.", data = new { mode } });
+    }
+
+    // GET /api/admin/invites
+    // Pending invites, newest first: [{ id, email, createdAt, expiresAt }]. Tokens are never listed.
+    [HttpGet("invites")]
+    public async Task<IActionResult> GetInvites() =>
+        Ok(new { success = true, data = await _signUp.GetPendingInvitesAsync() });
+
+    // POST /api/admin/invites
+    // Body: { email }. 201 with { id, email, createdAt, expiresAt, token }: the only time the token is shown.
+    // Replaces any pending invite for the same email. 409 when an account already has it.
+    [HttpPost("invites")]
+    public async Task<IActionResult> CreateInvite([FromBody] InviteRequest request)
+    {
+        try
+        {
+            var invite = await _signUp.CreateInviteAsync(request.Email);
+            return StatusCode(StatusCodes.Status201Created,
+                new { success = true, message = "Invite created.", data = invite });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { success = false, message = ex.Message });
+        }
+    }
+
+    // DELETE /api/admin/invites/:id
+    // Revokes a pending invite, so its link stops working. 404 when there is no pending invite with that ID.
+    [HttpDelete("invites/{id:int}")]
+    public async Task<IActionResult> RevokeInvite(int id)
+    {
+        if (!await _signUp.RevokeInviteAsync(id))
+            return NotFound(new { success = false, message = "Invite not found." });
+
+        return Ok(new { success = true, message = "Invite revoked." });
     }
 
     // GET /api/admin/users

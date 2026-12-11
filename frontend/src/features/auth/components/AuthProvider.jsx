@@ -20,7 +20,7 @@ import * as authService from '../api/authService';
  * @property {'loading'|'signedIn'|'signedOut'} status
  * @property {{ email: string, isAdmin: boolean } | null} user
  * @property {(email: string, password: string) => Promise<void>} signIn
- * @property {(email: string, password: string) => Promise<void>} register
+ * @property {(email: string, password: string, invite?: string|null) => Promise<void>} register
  * @property {() => Promise<void>} signOut
  * @property {() => Promise<void>} refreshUser - Re-reads the signed-in user,
  *   e.g. after an admin changes their own Admin role.
@@ -74,8 +74,8 @@ export default function AuthProvider({ children }) {
 		setStatus('signedIn');
 	}, []);
 
-	const register = useCallback(async (email, password) => {
-		const response = await authService.register(email, password);
+	const register = useCallback(async (email, password, invite) => {
+		const response = await authService.register(email, password, invite);
 		setUser(response.data);
 		setStatus('signedIn');
 	}, []);
