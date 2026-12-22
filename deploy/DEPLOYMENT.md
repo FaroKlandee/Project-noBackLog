@@ -14,7 +14,7 @@ Everything is served from **one origin** (your domain), so there's no CORS to co
 
 - A server with Docker and the Compose plugin, reachable on ports 80 and 443. 1 vCPU and 1–2 GB of RAM is plenty.
 - A domain (or subdomain) with a DNS `A`/`AAAA` record pointing at the server.
-- An SMTP account for password reset emails, from a provider such as Postmark, Mailgun, Amazon SES or your mail host. Without it the app works, but reset emails go nowhere.
+- An SMTP account for password reset emails, from a provider such as Postmark, Mailgun, Amazon SES or your mail host. Without it the app works, but reset emails are only written to `/data/emails` inside the `api` container.
 
 ## First deployment
 
@@ -73,7 +73,7 @@ The API reads these environment variables (set in `compose.yaml` from `.env`):
 
 The images aren't tied to Compose:
 
-- **Managed containers** (Fly.io, Render, Azure Container Apps, and similar): run the `api` image with the variables above and a managed Postgres. Mount a persistent disk at `/data/keys`. Run the `web` image with `SITE_ADDRESS=:80` (the host terminates TLS) and `API_UPSTREAM` set to the API's internal address. Make sure the host passes `X-Forwarded-Proto`.
+- **Managed containers** (Fly.io, Render, Azure Container Apps, and similar): run the `api` image with the variables above and a managed Postgres. Mount a persistent disk at `/data/keys`. Run the `web` image with `SITE_ADDRESS=:80` (the host terminates TLS) and `API_UPSTREAM` set to the API's internal address. Set `TRUSTED_PROXIES` on `web` to the host's proxy range (or `private_ranges` when only the host can reach the container), so its `X-Forwarded-Proto` is believed; otherwise the session cookie isn't marked Secure.
 - **Managed Postgres:** use a database whose collation is `en_US.UTF-8`, which is the default on most providers. Card order relies on it; the Postgres tests in `backend-tests/Postgres` check this.
 - **Several API instances:** set `Database__MigrateOnStartup` to `false` and run migrations once per release instead. Give all instances the same keys folder (a shared volume) so a sign-in works on any of them.
 

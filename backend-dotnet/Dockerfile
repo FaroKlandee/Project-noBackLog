@@ -13,9 +13,11 @@ RUN dotnet publish -c Release -o /app --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
-# The folder for data protection keys (DataProtection:KeysDirectory), owned by
-# the image's non-root user so a volume mounted there is writable.
-RUN mkdir -p /data/keys && chown -R $APP_UID /data
+# Folders the app writes to, owned by the image's non-root user: data
+# protection keys (DataProtection:KeysDirectory; mount a volume there), and
+# emails while no SMTP host is set (/app itself isn't writable).
+RUN mkdir -p /data/keys /data/emails && chown -R $APP_UID /data
+ENV Email__PickupDirectory=/data/emails
 COPY --from=build /app ./
 USER $APP_UID
 # The image listens on 8080 (ASPNETCORE_HTTP_PORTS); TLS ends at the proxy.
