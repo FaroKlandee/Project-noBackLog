@@ -1,0 +1,11 @@
+# Build output and local-only files stay out of the image.
+bin/
+obj/
+emails/
+# Settings files hold local secrets (the dev database password); production
+# settings come from environment variables instead.
+appsettings*.json
+Properties/launchSettings.json
+*.http
+Dockerfile
+.dockerignore

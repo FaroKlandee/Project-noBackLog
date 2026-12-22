@@ -74,9 +74,11 @@ NoBacklog is a modern task management system that combines:
 **Planned Technology:** Anthropic Claude API  
 **Core Functionality:** Natural language command processing
 
-### Phase 4: Deployment (FUTURE)
-**Target Platform:** TBD  
-**Database:** PostgreSQL (local for dev; hosting TBD)
+### Phase 4: Deployment (PREPARED)
+**Target Platform:** not chosen yet; the setup is portable  
+**Database:** PostgreSQL (local for dev; the bundled `postgres:18` container or a managed Postgres in production)
+
+Ready to deploy: Docker images for the API and the web front (Caddy, with automatic HTTPS), a Compose stack in `deploy/`, and a step-by-step guide in [`deploy/DEPLOYMENT.md`](deploy/DEPLOYMENT.md). Still to do: choose a host and domain, set up SMTP, and go live.
 
 ---
 
@@ -110,15 +112,20 @@ NoBacklog is a modern task management system that combines:
 
 ### Future Integrations
 - **AI:** Anthropic Claude API
-- **Deployment:** TBD
-- **CI/CD:** GitHub Actions — CI in place (frontend lint, both test suites and the frontend build on every push); deployment pipeline planned
+- **Deployment:** Docker (API and Caddy web images) with Docker Compose; host not chosen yet. See `deploy/DEPLOYMENT.md`
+- **CI/CD:** GitHub Actions — CI in place (frontend lint, both test suites, the frontend build and both Docker images on every push); a deployment pipeline waits on the choice of host
 
 ---
 
 ## Project Structure
 ```
 nobacklog/
+├── deploy/
+│   ├── compose.yaml               # Postgres + API + Caddy (web) on one machine
+│   ├── .env.example               # the settings to fill in (copy to .env)
+│   └── DEPLOYMENT.md              # the deploy guide
 ├── backend-dotnet/
+│   ├── Dockerfile                 # the API image (no settings files copied in)
 │   ├── Controllers/
 │   │   ├── AuthController.cs      # register, login, logout, me
 │   │   ├── AdminController.cs     # admin only: time-tracking limits, who is admin
@@ -259,7 +266,7 @@ Lists and Cards both carry a string `Position` field. The backend orders by a pl
 ### Base URL
 ```
 Dev:        http://localhost:5000/api
-Production: TBD
+Production: https://<your domain>/api (same origin as the frontend, through Caddy)
 ```
 
 ### Auth Endpoints
@@ -688,6 +695,8 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 - [x] User authentication: email-and-password accounts (ASP.NET Identity, cookie session), sign-in and create-account pages, an account menu with sign-out, and boards owned by their creator
 - [ ] AI command processing
 - [ ] Deployment to production
+  - [x] Prepared: API and web Docker images, a Compose stack with automatic HTTPS (Caddy), production settings (persistent cookie keys, migrations on startup, forwarded headers, `/health`), CI building both images, and `deploy/DEPLOYMENT.md`. Checked end to end in Docker on 2026-12-11
+  - [ ] Choose a host and domain, configure SMTP, go live
 - [x] Mobile responsiveness optimization: the boards page has side padding, a board has a back arrow to the boards list and its name stays on one line, the board fits under a phone's address bar (`100dvh`), and the card dialog fills the screen below 600px. Time-entry rows wrap instead of squeezing the times onto four lines. Found on the way: every dialog was cut off when taller than the screen, because the theme's `overflow: hidden` overrode MUI's `overflowY: auto`
 - [ ] Real-time updates
 

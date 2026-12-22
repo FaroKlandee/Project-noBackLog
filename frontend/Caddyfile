@@ -1,0 +1,55 @@
+# One origin for the whole app: the built frontend, with /api (and /health)
+# passed to the API. Same origin means no CORS and a same-site cookie.
+#
+# SITE_ADDRESS is the public domain (e.g. board.example.com): Caddy then gets
+# and renews a Let's Encrypt certificate and redirects http to https. Set it to
+# ":80" for plain http (a local smoke test, or TLS ended by a host in front).
+
+# TRUSTED_PROXIES: only when a host or proxy in front ends TLS. Caddy then
+# passes on that proxy's X-Forwarded-Proto instead of replacing it with "http",
+# which would lose the cookie's Secure flag. Use the proxy's address range, or
+# "private_ranges" when only the proxy can reach this container.
+
+{
+	servers {
+		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+	}
+}
+
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		# Reset and invite links carry tokens in the URL: never send it on.
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	# Caddy adds X-Forwarded-For/-Proto; the API trusts them
+	# (ASPNETCORE_FORWARDEDHEADERS_ENABLED), so cookies are marked Secure.
+	@api path /api/* /health
+	handle @api {
+		reverse_proxy {$API_UPSTREAM:api:8080}
+	}
+
+	# Hashed bundle files never change: cache them for a year. A missing one is
+	# a 404, not index.html, so a page from before an update can't cache HTML
+	# as a script.
+	handle /assets/* {
+		root * /srv
+		@found file
+		header @found Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		root * /srv
+		# Checked for changes on every load, so an update is picked up at once.
+		header Cache-Control no-cache
+		# Client-side routes (/boards/7, /reset-password, ...) get index.html.
+		try_files {path} /index.html
+		file_server
+	}
+}

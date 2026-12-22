@@ -41,8 +41,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /* Every email the API sent during the test (none leave the process). */
     public FakeEmailService Emails { get; } = new();
 
-    public ApiFactory(int? maxEntriesPerCard = null, int? maxRunningTimers = null)
+    public ApiFactory(int? maxEntriesPerCard = null, int? maxRunningTimers = null,
+        IReadOnlyDictionary<string, string?>? settings = null)
     {
+        foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
+            _settings[key] = value;
         if (maxEntriesPerCard is { } entries)
             _settings["TimeTracking:MaxEntriesPerCard"] = entries.ToString();
         if (maxRunningTimers is { } running)

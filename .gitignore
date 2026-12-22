@@ -3,3 +3,6 @@ nobacklog-cluster.txt
 
 # Claude Code planning notes
 .claude/plans/
+
+# Deployment settings (deploy/.env.example is the template)
+deploy/.env
