@@ -1,6 +1,6 @@
 /**
  * @fileoverview Service functions for /api/admin: the app-wide time-tracking
- * limits and the Admin role. Every route answers 403 for a signed-in user who
+ * limits, sign-up, accounts and the Admin role. Every route answers 403 for a signed-in user who
  * isn't an admin.
  *
  * Reading the limits isn't here: any signed-in user reads them through
@@ -22,7 +22,7 @@ export function updateTimeTrackingSettings(limits) {
 /**
  * Every account, sorted by email.
  *
- * @returns {Promise<{ data: { id: string, email: string, isAdmin: boolean }[] }>}
+ * @returns {Promise<{ data: { id: string, email: string, isAdmin: boolean, boardCount: number }[] }>}
  */
 export function getUsers() {
 	return api.get('/api/admin/users');
@@ -38,6 +38,16 @@ export function getUsers() {
  */
 export function setAdmin(userId, isAdmin) {
 	return api.put(`/api/admin/users/${encodeURIComponent(userId)}/admin`, { isAdmin });
+}
+
+/**
+ * Removes someone's account and all their boards. Can't be undone. Your own
+ * account is refused with a 409 (see `deleteAccount` in features/auth).
+ *
+ * @param {string} userId
+ */
+export function deleteUser(userId) {
+	return api.delete(`/api/admin/users/${encodeURIComponent(userId)}`);
 }
 
 /**

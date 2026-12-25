@@ -22,6 +22,10 @@ import * as authService from '../api/authService';
  * @property {(email: string, password: string) => Promise<void>} signIn
  * @property {(email: string, password: string, invite?: string|null) => Promise<void>} register
  * @property {() => Promise<void>} signOut
+ * @property {(password: string) => Promise<void>} deleteAccount - Deletes the
+ *   account and its boards, then signs out.
+ * @property {string|null} signedOutNotice - Shown on the sign-in page after
+ *   deleteAccount; null otherwise.
  * @property {() => Promise<void>} refreshUser - Re-reads the signed-in user,
  *   e.g. after an admin changes their own Admin role.
  */
@@ -32,6 +36,7 @@ export const AuthContext = createContext(null);
 export default function AuthProvider({ children }) {
 	const [user, setUser] = useState(null);
 	const [status, setStatus] = useState('loading');
+	const [signedOutNotice, setSignedOutNotice] = useState(null);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -70,12 +75,14 @@ export default function AuthProvider({ children }) {
 
 	const signIn = useCallback(async (email, password) => {
 		const response = await authService.login(email, password);
+		setSignedOutNotice(null);
 		setUser(response.data);
 		setStatus('signedIn');
 	}, []);
 
 	const register = useCallback(async (email, password, invite) => {
 		const response = await authService.register(email, password, invite);
+		setSignedOutNotice(null);
 		setUser(response.data);
 		setStatus('signedIn');
 	}, []);
@@ -94,6 +101,13 @@ export default function AuthProvider({ children }) {
 		setStatus('signedOut');
 	}, []);
 
+	const deleteAccount = useCallback(async (password) => {
+		const response = await authService.deleteAccount(password);
+		setSignedOutNotice(response.message);
+		setUser(null);
+		setStatus('signedOut');
+	}, []);
+
 	const refreshUser = useCallback(async () => {
 		/* A 401 here is handled like any other: onUnauthorized signs the user out. */
 		const response = await authService.getCurrentUser();
@@ -101,8 +115,17 @@ export default function AuthProvider({ children }) {
 	}, []);
 
 	const value = useMemo(
-		() => ({ status, user, signIn, register, signOut, refreshUser }),
-		[status, user, signIn, register, signOut, refreshUser]
+		() => ({
+			status,
+			user,
+			signIn,
+			register,
+			signOut,
+			deleteAccount,
+			signedOutNotice,
+			refreshUser,
+		}),
+		[status, user, signIn, register, signOut, deleteAccount, signedOutNotice, refreshUser]
 	);
 
 	return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

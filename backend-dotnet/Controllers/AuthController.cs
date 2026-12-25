@@ -32,6 +32,7 @@ public class AuthController : ControllerBase
     private readonly AppDbContext _context;
     private readonly ISignUpService _signUp;
     private readonly IEmailService _email;
+    private readonly IAccountService _accounts;
     private readonly ILogger<AuthController> _logger;
 
     public const string ForgotPasswordMessage =
@@ -40,13 +41,14 @@ public class AuthController : ControllerBase
         "This reset link is invalid, used or expired. Ask for a new one.";
 
     public AuthController(UserManager<IdentityUser> users, SignInManager<IdentityUser> signIn, AppDbContext context,
-        ISignUpService signUp, IEmailService email, ILogger<AuthController> logger)
+        ISignUpService signUp, IEmailService email, IAccountService accounts, ILogger<AuthController> logger)
     {
         _users = users;
         _signIn = signIn;
         _context = context;
         _signUp = signUp;
         _email = email;
+        _accounts = accounts;
         _logger = logger;
     }
 
@@ -171,6 +173,31 @@ public class AuthController : ControllerBase
 
         await _signIn.RefreshSignInAsync(user);
         return Ok(new { success = true, message = "Password changed. Your other devices are signed out." });
+    }
+
+    // POST /api/auth/delete-account
+    // Body: { password }. Deletes the signed-in user's account and all their
+    // boards, and signs them out everywhere. Can't be undone, so it asks for
+    // the password again. 409 for the only admin.
+    [HttpPost("delete-account")]
+    public async Task<IActionResult> DeleteAccount([FromBody] DeleteAccountRequest request)
+    {
+        var user = await _users.GetUserAsync(User);
+        if (user is null)
+            return Unauthorized(new { success = false, message = "Sign in to continue." });
+
+        if (!await _users.CheckPasswordAsync(user, request.Password))
+            return BadRequest(new { success = false, message = "Password is incorrect." });
+
+        if (await _accounts.DeleteAsync(user.Id) == DeleteAccountResult.LastAdmin)
+            return Conflict(new
+            {
+                success = false,
+                message = "You're the only admin. Make someone else an admin before deleting your account.",
+            });
+
+        await _signIn.SignOutAsync();
+        return Ok(new { success = true, message = "Your account and boards are deleted." });
     }
 
     // POST /api/auth/forgot-password

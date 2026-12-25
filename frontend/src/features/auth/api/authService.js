@@ -59,6 +59,15 @@ export function changePassword(currentPassword, newPassword) {
 }
 
 /**
+ * Deletes the signed-in user's account and all their boards, and signs them
+ * out everywhere. Can't be undone. Rejects with the server's message for a
+ * wrong password (400) or the only admin (409).
+ */
+export function deleteAccount(password) {
+	return api.post('/api/auth/delete-account', { password });
+}
+
+/**
  * Asks for a reset link by email. Resolves with the same message whether or
  * not an account uses the email.
  *

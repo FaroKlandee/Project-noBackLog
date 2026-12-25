@@ -482,6 +482,75 @@ describe('signed in', () => {
 		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 	});
 
+	describe('deleting your account', () => {
+		beforeEach(() => {
+			server.use(
+				http.post(apiUrl('/api/auth/delete-account'), async ({ request }) => {
+					const { password } = await request.json();
+					if (password !== PASSWORD) {
+						return HttpResponse.json(
+							{ success: false, message: 'Password is incorrect.' },
+							{ status: 400 }
+						);
+					}
+					session = null;
+					return HttpResponse.json({
+						success: true,
+						message: 'Your account and boards are deleted.',
+					});
+				})
+			);
+		});
+
+		async function openDialog() {
+			const view = renderAt('/boards');
+			await view.user.click(await screen.findByRole('button', { name: 'Account' }));
+			await view.user.click(screen.getByRole('menuitem', { name: 'Delete account' }));
+			await screen.findByRole('dialog', { name: 'Delete your account?' });
+			return view;
+		}
+
+		it('says what is lost, deletes, and confirms on the sign-in page', async () => {
+			const { user, router } = await openDialog();
+			expect(await screen.findByText(/and your 1 board, with every list/)).toBeInTheDocument();
+			expect(screen.getByRole('button', { name: 'Delete account' })).toBeDisabled();
+
+			await user.type(screen.getByLabelText(/Password/), PASSWORD);
+			await user.click(screen.getByRole('button', { name: 'Delete account' }));
+
+			expect(await screen.findByText('Your account and boards are deleted.')).toBeInTheDocument();
+			expect(router.state.location.pathname).toBe('/login');
+			expect(router.state.location.state).toEqual({
+				notice: 'Your account and boards are deleted.',
+			});
+		});
+
+		it('stays signed in after a wrong password', async () => {
+			const { user, router } = await openDialog();
+
+			await user.type(screen.getByLabelText(/Password/), 'wrong');
+			await user.click(screen.getByRole('button', { name: 'Delete account' }));
+
+			expect(await screen.findByText('Password is incorrect.')).toBeInTheDocument();
+			expect(router.state.location.pathname).toBe('/boards');
+			expect(session).not.toBeNull();
+		});
+
+		it('starts empty when opened again, and warns even if the boards fail to load', async () => {
+			const { user } = await openDialog();
+			await user.type(screen.getByLabelText(/Password/), 'typed');
+			await user.click(screen.getByRole('button', { name: 'Cancel' }));
+			await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+			server.use(http.get(apiUrl('/api/boards/'), () => HttpResponse.error()));
+			await user.click(screen.getByRole('button', { name: 'Account' }));
+			await user.click(screen.getByRole('menuitem', { name: 'Delete account' }));
+
+			expect(await screen.findByLabelText(/Password/)).toHaveValue('');
+			expect(screen.getByText(/and all your boards/)).toBeInTheDocument();
+		});
+	});
+
 	it('signs out locally even when the sign-out request fails', async () => {
 		server.use(http.post(apiUrl('/api/auth/logout'), () => HttpResponse.error()));
 		const { user, router } = renderAt('/boards');
