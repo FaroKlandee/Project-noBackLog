@@ -2,7 +2,7 @@
  * @file SettingsPage.jsx
  * @description Admin-only settings page at /settings (RequireAdmin guards the
  * route): the app-wide time-tracking limits, who can create an account (and
- * the invites for it), and who is an admin.
+ * the invites for it), and the accounts: who is an admin, and removing them.
  *
  * Reached from the account menu, which only shows "Settings" to admins.
  */
@@ -76,9 +76,10 @@ export default function SettingsPage() {
 				<InviteManager mode={signUpMode} />
 			</Section>
 
-			<Section id="settings-admins" title="Admins">
+			<Section id="settings-accounts" title="Accounts">
 				<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-					Admins can change the limits above and choose who else is an admin.
+					The switch makes someone an admin, who can change everything on this page. Removing an
+					account also deletes its boards.
 				</Typography>
 				<AdminUsers />
 			</Section>

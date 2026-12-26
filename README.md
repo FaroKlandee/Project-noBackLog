@@ -277,6 +277,7 @@ POST   /auth/login      - Sign in (body: { email, password }; 401 on a wrong pas
 POST   /auth/logout     - Sign out
 GET    /auth/me         - The signed-in user ({ email, isAdmin }); 401 when signed out
 POST   /auth/change-password - Change the signed-in user's password (body: { currentPassword, newPassword }; 400 if the current one is wrong); signs out the account's other sessions
+POST   /auth/delete-account  - Delete the signed-in user's account and all their boards (body: { password }; 400 if it is wrong, 409 for the only admin); signs out every session
 POST   /auth/forgot-password - Email a reset link (body: { email }); the same answer whether or not an account has the email
 POST   /auth/reset-password  - Set a new password from the link (body: { userId, token, newPassword }; 400 for an invalid, used or expired link); signs out every session and lifts a lockout
 ```
@@ -303,10 +304,13 @@ PUT    /admin/settings/sign-up       - Save the sign-up mode (body: { mode })
 GET    /admin/invites                - Pending invites, newest first ({ id, email, createdAt, expiresAt }[]; never the token)
 POST   /admin/invites                - Make an invite (body: { email }; 201 with the token, shown only here; 409 if an account has the email)
 DELETE /admin/invites/:id            - Revoke a pending invite (404 if there is none)
-GET    /admin/users                  - Every account by email ({ id, email, isAdmin }[])
+GET    /admin/users                  - Every account by email ({ id, email, isAdmin, boardCount }[])
 PUT    /admin/users/:id/admin        - Grant or revoke the Admin role (body: { isAdmin }; 409 for the last admin, 404 for an unknown user)
+DELETE /admin/users/:id              - Remove an account and all its boards (404 for an unknown user, 409 for your own)
 ```
 One app-wide role, **Admin**. The first account registered becomes the admin (more precisely, any account that registers while there is no admin), and admins grant or revoke it for others on the frontend's `/settings` page, reached from the account menu. There is always at least one admin. These routes answer `401` signed out and `403` for a signed-in user who isn't an admin. The role is read from the database on each request, not from the cookie, so a grant or revoke applies at once.
+
+**Removing accounts.** An admin removes someone from the accounts list on `/settings`; anyone deletes their own account from the account menu, which asks for their password. Either way the account's boards, lists, cards, subtasks and time entries go with it, along with any invite for that email, and its open sessions end at once. It can't be undone. The last admin can't be removed: deletions run one at a time (`AccountService` locks the Admin role's row), so two admins removing each other can't leave the site without one.
 
 The frontend sends the cookie cross-origin, so CORS allows credentials for listed origins only: `Cors:AllowedOrigins` in `appsettings*.json` (default `http://localhost:5173`). Add the LAN address there to test from a phone.
 
@@ -690,6 +694,8 @@ Detailed progress by work item, with the commits behind each one, is kept in the
 - [x] Optional Postgres Testcontainers run to verify `Position` ordering under the real collation: ranks sort in string order under `en_US.utf8`, and every migration applies on Postgres 18
 - [x] Sign-up policy: an admin chooses whether new accounts are open, invite-only or closed, and makes single-use invite links on `/settings` (migration `AddSignUpPolicy`)
 - [x] Change password, and reset a forgotten one by email: single-use, 1-hour links; emails written to a local folder until an SMTP host is configured
+
+- [x] Remove accounts: an admin removes someone on `/settings`, and anyone deletes their own account from the account menu, with everything they own; the last admin can't be removed
 
 ### Future Features
 - [x] User authentication: email-and-password accounts (ASP.NET Identity, cookie session), sign-in and create-account pages, an account menu with sign-out, and boards owned by their creator

@@ -11,7 +11,7 @@ namespace NoBacklog.Api.Controllers;
 
 /*
  * Admin-only routes: the app-wide time-tracking limits, the sign-up policy
- * and its invites, and who is an admin.
+ * and its invites, who is an admin, and removing accounts.
  *
  * Every route needs the "Admin" policy (Program.cs): signed out → 401,
  * signed in without the Admin role → 403, both in the usual envelope.
@@ -27,13 +27,16 @@ public class AdminController : ControllerBase
     private readonly AppDbContext _context;
     private readonly ITimeTrackingSettingsService _settings;
     private readonly ISignUpService _signUp;
+    private readonly IAccountService _accounts;
 
-    public AdminController(UserManager<IdentityUser> users, AppDbContext context, ITimeTrackingSettingsService settings, ISignUpService signUp)
+    public AdminController(UserManager<IdentityUser> users, AppDbContext context, ITimeTrackingSettingsService settings,
+        ISignUpService signUp, IAccountService accounts)
     {
         _users = users;
         _context = context;
         _settings = settings;
         _signUp = signUp;
+        _accounts = accounts;
     }
 
     // PUT /api/admin/settings/time-tracking
@@ -96,17 +99,20 @@ public class AdminController : ControllerBase
     }
 
     // GET /api/admin/users
-    // Every account, by email: [{ id, email, isAdmin }].
+    // Every account, by email: [{ id, email, isAdmin, boardCount }].
     [HttpGet("users")]
     public async Task<IActionResult> GetUsers()
     {
+        /* IgnoreQueryFilters: boards are otherwise limited to the admin's own. */
         var users = await _context.Users
+            .IgnoreQueryFilters()
             .OrderBy(u => u.NormalizedEmail)
             .Select(u => new
             {
                 id = u.Id,
                 email = u.Email,
                 isAdmin = _context.UserRoles.Any(r => r.UserId == u.Id && r.RoleId == Roles.AdminRoleId),
+                boardCount = _context.Boards.Count(b => b.OwnerId == u.Id),
             })
             .ToListAsync();
 
@@ -143,5 +149,23 @@ public class AdminController : ControllerBase
         }
 
         return Ok(new { success = true, data = new { id = user.Id, email = user.Email, isAdmin = makeAdmin } });
+    }
+
+    // DELETE /api/admin/users/:id
+    // Removes someone's account and all their boards; can't be undone. An admin's
+    // own account is refused (409): that goes through POST /api/auth/delete-account,
+    // which asks for the password.
+    [HttpDelete("users/{id}")]
+    public async Task<IActionResult> DeleteUser(string id)
+    {
+        if (id == _users.GetUserId(User))
+            return Conflict(new { success = false, message = "Delete your own account from the account menu." });
+
+        return await _accounts.DeleteAsync(id) switch
+        {
+            DeleteAccountResult.NotFound => NotFound(new { success = false, message = "User not found." }),
+            DeleteAccountResult.LastAdmin => Conflict(new { success = false, message = "There must be at least one admin." }),
+            _ => Ok(new { success = true, message = "Account removed." }),
+        };
     }
 }

@@ -37,6 +37,15 @@ public class ChangePasswordRequest
     public string NewPassword { get; set; } = string.Empty;
 }
 
+/* Body of POST /api/auth/delete-account. The password is checked as typed (not trimmed). */
+public class DeleteAccountRequest
+{
+    [Required(ErrorMessage = "Password is required.")]
+    [MaxLength(128, ErrorMessage = "Password must be 128 characters or fewer.")]
+    [JsonConverter(typeof(UntrimmedStringConverter))]
+    public string Password { get; set; } = string.Empty;
+}
+
 /* Body of POST /api/auth/forgot-password. */
 public class ForgotPasswordRequest
 {

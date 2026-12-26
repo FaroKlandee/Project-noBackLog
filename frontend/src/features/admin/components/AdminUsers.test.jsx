@@ -1,11 +1,11 @@
 /**
  * @fileoverview Tests for AdminUsers: the accounts list with an Admin switch
  * each, the only admin's switch locked on, the confirmation before removing
- * your own admin access, and a refused change.
+ * your own admin access, removing an account, and a refused change.
  */
 
 import { ThemeProvider } from '@mui/material';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,8 +20,8 @@ let accounts;
 
 beforeEach(() => {
 	accounts = [
-		{ id: 'me', email: TEST_USER.email, isAdmin: true },
-		{ id: 'u2', email: 'bob@example.com', isAdmin: false },
+		{ id: 'me', email: TEST_USER.email, isAdmin: true, boardCount: 1 },
+		{ id: 'u2', email: 'bob@example.com', isAdmin: false, boardCount: 3 },
 	];
 	server.use(
 		http.get(apiUrl('/api/admin/users'), () => HttpResponse.json({ data: accounts })),
@@ -29,6 +29,10 @@ beforeEach(() => {
 			const { isAdmin } = await request.json();
 			accounts = accounts.map((a) => (a.id === params.id ? { ...a, isAdmin } : a));
 			return HttpResponse.json({ data: accounts.find((a) => a.id === params.id) });
+		}),
+		http.delete(apiUrl('/api/admin/users/:id'), ({ params }) => {
+			accounts = accounts.filter((a) => a.id !== params.id);
+			return HttpResponse.json({ success: true, message: 'Account removed.' });
 		})
 	);
 });
@@ -136,6 +140,54 @@ describe('AdminUsers', () => {
 
 		expect(await screen.findByRole('alert')).toHaveTextContent('There must be at least one admin.');
 		expect(await adminSwitch('bob@example.com')).toBeChecked();
+	});
+
+	it('removes an account after confirming, saying how many boards go with it', async () => {
+		const { user } = renderWithTheme(<AdminUsers />);
+
+		await user.click(await screen.findByRole('button', { name: 'Remove bob@example.com' }));
+		const dialog = screen.getByRole('dialog', { name: 'Remove bob@example.com?' });
+		expect(dialog).toHaveTextContent('their account and their 3 boards');
+		await user.click(screen.getByRole('button', { name: 'Remove account' }));
+
+		await waitFor(() => expect(screen.queryByText('bob@example.com')).not.toBeInTheDocument());
+		expect(accounts.map((a) => a.id)).toEqual(['me']);
+		expect(await adminSwitch(TEST_USER.email)).toBeInTheDocument();
+	});
+
+	it('removes nothing on Cancel', async () => {
+		const { user } = renderWithTheme(<AdminUsers />);
+
+		await user.click(await screen.findByRole('button', { name: 'Remove bob@example.com' }));
+		await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+		expect(accounts).toHaveLength(2);
+		expect(screen.getByText('bob@example.com')).toBeInTheDocument();
+	});
+
+	it('offers no remove button for your own account', async () => {
+		renderWithTheme(<AdminUsers />);
+
+		await screen.findByRole('button', { name: 'Remove bob@example.com' });
+		expect(
+			screen.queryByRole('button', { name: `Remove ${TEST_USER.email}` })
+		).not.toBeInTheDocument();
+	});
+
+	it("keeps the account and shows the server's message when removal is refused", async () => {
+		server.use(
+			http.delete(apiUrl('/api/admin/users/:id'), () =>
+				HttpResponse.json({ success: false, message: 'Server down' }, { status: 500 })
+			)
+		);
+		const { user } = renderWithTheme(<AdminUsers />);
+
+		await user.click(await screen.findByRole('button', { name: 'Remove bob@example.com' }));
+		await user.click(screen.getByRole('button', { name: 'Remove account' }));
+
+		expect(await screen.findByText('Server down')).toBeInTheDocument();
+		expect(screen.getByText('bob@example.com')).toBeInTheDocument();
 	});
 
 	it('shows a failed load with a working Retry', async () => {

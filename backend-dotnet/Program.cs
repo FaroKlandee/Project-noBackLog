@@ -137,6 +137,9 @@ builder.Services.AddScoped<ITimeTrackingSettingsService, TimeTrackingSettingsSer
 /* Sign-up policy: open, invite-only or closed, and the invites (SignUpService). */
 builder.Services.AddScoped<ISignUpService, SignUpService>();
 
+/* Deleting accounts, by an admin or by their owner (AccountService). */
+builder.Services.AddScoped<IAccountService, AccountService>();
+
 /* Outgoing email: .eml files in a local folder until Email:Smtp:Host is set (EmailService). */
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
 builder.Services.AddSingleton<IEmailService, EmailService>();

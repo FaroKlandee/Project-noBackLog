@@ -4,7 +4,9 @@
  *
  * While AuthProvider is still checking the session it shows a spinner. A
  * signed-out user is sent to /login, with the page they asked for kept in
- * the navigation state so signing in returns them to it.
+ * the navigation state so signing in returns them to it. After deleting an
+ * account the sign-in page gets the confirmation instead: that page was the
+ * deleted account's, so there is nothing to return to.
  */
 
 import { Box, CircularProgress } from '@mui/material';
@@ -12,7 +14,7 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../useAuth';
 
 export default function RequireAuth() {
-	const { status } = useAuth();
+	const { status, signedOutNotice } = useAuth();
 	const location = useLocation();
 
 	if (status === 'loading') {
@@ -24,7 +26,8 @@ export default function RequireAuth() {
 	}
 
 	if (status === 'signedOut') {
-		return <Navigate to="/login" replace state={{ from: location }} />;
+		const state = signedOutNotice ? { notice: signedOutNotice } : { from: location };
+		return <Navigate to="/login" replace state={state} />;
 	}
 
 	return <Outlet />;

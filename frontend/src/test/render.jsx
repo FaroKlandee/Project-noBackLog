@@ -27,6 +27,7 @@ const SIGNED_IN = {
 	signIn: async () => {},
 	register: async () => {},
 	signOut: async () => {},
+	deleteAccount: async () => {},
 	refreshUser: async () => {},
 };
 
